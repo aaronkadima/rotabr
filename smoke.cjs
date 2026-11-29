@@ -47,6 +47,8 @@ const { chromium } = require('playwright');
   await page.locator('#menu').click();await page.locator('#vehicle').selectOption('moto');await page.locator('#start').click();
   await page.waitForFunction(()=>!document.getElementById('garage').open&&window.RotaDebug.snapshot().active&&window.RotaDebug.snapshot().cockpitProfile==='moto',{},{timeout:45000});
   await page.locator('#camera').click();await page.waitForFunction(()=>!document.getElementById('cockpit').hidden&&document.querySelector('#cockpitArt').dataset.vehicle==='moto'&&document.getElementById('wipers').hidden,{},{timeout:15000});
+  const motoStart=await page.evaluate(()=>window.RotaDebug.snapshot().player.s);await page.keyboard.down('ArrowUp');try{await page.waitForFunction(s=>window.RotaDebug.snapshot().player.s>s+3,motoStart,{timeout:25000})}finally{await page.keyboard.up('ArrowUp')}
+  console.log('PASS: actual cockpit acceleration in local scenario');
   await page.screenshot({path:'rotabr-moto-smoke.png'});console.log('PASS: five browser cockpit profiles and actual motorcycle mission');
   await page.goto('http://127.0.0.1:8080/',{waitUntil:'domcontentloaded',timeout:45000});
   await page.locator('#quickStart').click({timeout:30000});
@@ -68,6 +70,11 @@ const { chromium } = require('playwright');
   await page.waitForFunction(()=>{const x=window.RotaDebug?.snapshot();return x?.geo?.ready&&x.geo.frameCount>1&&document.getElementById('geoWorld').classList.contains('active')},{},{timeout:45000});
   await page.waitForFunction(()=>{const c=window.RotaDebug.snapshot().geo?.clearance;return c?.removed>=1&&c?.kept>=1},{},{timeout:30000});
   await page.locator('#camera').click();await page.waitForFunction(()=>window.RotaDebug.snapshot().geo?.clearance?.mode==='protected'&&!document.getElementById('cockpit').hidden,{},{timeout:15000});
+  const before=await page.evaluate(()=>window.RotaDebug.snapshot());if(before.autoBrake!==false)throw Error('Automatic braking should be off by default');
+  await page.keyboard.press('t');if(!(await page.evaluate(()=>window.RotaDebug.snapshot().autoBrake)))throw Error('Brake assist toggle failed');await page.keyboard.press('t');
+  await page.keyboard.press('c');await page.keyboard.down('w');try{await page.waitForFunction(s=>window.RotaDebug.snapshot().player.s>s+4,before.player.s,{timeout:30000})}finally{await page.keyboard.up('w')}
+  await page.waitForFunction(c=>{const x=window.RotaDebug.snapshot();return x.cameraMode===1&&x.geo.cameraUpdates>c.geo.cameraUpdates&&Math.hypot(x.geo.center[0]-c.geo.center[0],x.geo.center[1]-c.geo.center[1])>.000008&&Number(document.querySelector('#cockpitSpeed').textContent)>0},before,{timeout:20000});
+  console.log('PASS: geographic cockpit drives and camera follows, automatic braking independently toggled');
   await page.screenshot({path:'rotabr-clearance-smoke.png'});await page.locator('#camera').click();await page.waitForFunction(()=>window.RotaDebug.snapshot().geo?.clearance?.mode==='panoramic',{},{timeout:15000});await page.locator('#camera').click();console.log('PASS: camera clearance, obstructing building excluded and neighboring building retained');
   await page.waitForFunction(()=>window.RotaDebug.snapshot().geo?.patternCount===6,{},{timeout:15000});
   await page.waitForFunction(()=>window.RotaDebug.snapshot().geo?.treeCount>=1,{},{timeout:30000});
@@ -75,10 +82,10 @@ const { chromium } = require('playwright');
   await page.locator('#geoDetails').check();await page.waitForFunction(()=>window.RotaDebug.snapshot().geo?.details===true&&window.RotaDebug.snapshot().geo?.treeCount>=1,{},{timeout:15000});
   console.log('PASS: map materials, mapped tree and detail switch');
   if(await page.locator('[data-geo-theme]').count()!==3)throw Error('Missing theme selectors');await page.locator('[data-geo-theme=urban]').click();await page.locator('#geoRelief').uncheck();
-  await page.keyboard.press('c');await page.keyboard.down('w');
+  const nextStart=await page.evaluate(()=>window.RotaDebug.snapshot().player.s);await page.keyboard.down('w');
   try{
    const input=await page.evaluate(()=>window.RotaDebug.snapshot().controls);if(!input.keys.includes('w'))throw Error('Keyboard not routed to game: '+JSON.stringify(input));
-   await page.waitForFunction(()=>window.RotaDebug.snapshot().player.s>8,{},{timeout:35000});
+   await page.waitForFunction(s=>window.RotaDebug.snapshot().player.s>s+2,nextStart,{timeout:35000});
   }catch(e){console.error('Geo driving diagnostic',JSON.stringify(await page.evaluate(()=>window.RotaDebug.snapshot())));await page.screenshot({path:'rotabr-geo-smoke.png'});throw e}finally{await page.keyboard.up('w')}
   const geo=await page.evaluate(()=>window.RotaDebug.snapshot());if(geo.geo.theme!=='urban'||geo.geo.terrainOn!==false||!geo.geo.shown||geo.geo.frameCount<2)throw Error('Map renderer controls failed: '+JSON.stringify(geo.geo));
   await page.screenshot({path:'rotabr-geo-smoke.png'});await page.locator('#geoToggle').click();if(await page.locator('#geoWorld').evaluate(el=>el.classList.contains('active')))throw Error('Local fallback did not restore');
