@@ -3,8 +3,12 @@
 "use strict";
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z),lerp=(a,b,t)=>({x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t});
 function smooth(input,step=2.5){
- const pts=[];for(const p of input){if(Number.isFinite(p.x)&&Number.isFinite(p.z)&&(!pts.length||dist(pts[pts.length-1],p)>.25))pts.push({x:p.x,z:p.z})}
+ let pts=[];for(const p of input){if(Number.isFinite(p.x)&&Number.isFinite(p.z)&&(!pts.length||dist(pts[pts.length-1],p)>.25))pts.push({x:p.x,z:p.z})}
  if(pts.length<2)throw Error("Traçado insuficiente");
+ // Remove small cartographic zigzags, preserving junctions and endpoints within 1.2 m.
+ const keep=new Set([0,pts.length-1]),stack=[[0,pts.length-1]];
+ while(stack.length){let [a,b]=stack.pop();const A=pts[a],B=pts[b],dx=B.x-A.x,dz=B.z-A.z,den=dx*dx+dz*dz;let best=1.2,index=-1;for(let i=a+1;i<b;i++){const p=pts[i],t=clamp(((p.x-A.x)*dx+(p.z-A.z)*dz)/(den||1),0,1),d=Math.hypot(p.x-A.x-dx*t,p.z-A.z-dz*t);if(d>best){best=d;index=i}}if(index>=0){keep.add(index);stack.push([a,index],[index,b])}}
+ pts=pts.filter((_,i)=>keep.has(i));
  const out=[pts[0]];let last=pts[0];
  function append(p){if(dist(last,p)<1e-5)return;out.push(p);last=p}
  function line(p){const a=last,n=Math.max(1,Math.ceil(dist(a,p)/step));for(let i=1;i<=n;i++)append(lerp(a,p,i/n))}
@@ -13,7 +17,7 @@ function smooth(input,step=2.5){
   const ux=(b.x-a.x)/ab,uz=(b.z-a.z)/ab,vx=(c.x-b.x)/bc,vz=(c.z-b.z)/bc;
   const turn=Math.acos(clamp(ux*vx+uz*vz,-1,1));if(turn<.025){line(b);continue}
   // Bounded quadratic fillet: stays within adjacent segments, no spline overshoot.
-  const cut=Math.min(ab*.44,bc*.44,Math.max(3,12*Math.tan(Math.min(turn,2.8)/2)),30);
+  const cut=Math.min(ab*.44,bc*.44,Math.max(5,18*Math.tan(Math.min(turn,2.8)/2)),42);
   const p={x:b.x-ux*cut,z:b.z-uz*cut},q={x:b.x+vx*cut,z:b.z+vz*cut};line(p);
   const n=Math.max(4,Math.ceil(cut*2/step),Math.ceil(turn/.12));for(let j=1;j<=n;j++){const t=j/n,u=1-t;append({x:u*u*p.x+2*u*t*b.x+t*t*q.x,z:u*u*p.z+2*u*t*b.z+t*t*q.z})}
  }
@@ -28,7 +32,7 @@ function trafficPlan(cars,player,length,dt,curvature,grip=1){
  const updates=[];for(const dir of [1,-1]){
  const lane=cars.filter(c=>c.dir===dir&&!c.waiting).sort((a,b)=>dir*(b.s-a.s));let ahead=null;
  for(const c of lane){
-  const speed=Math.max(0,c.speed),target=Math.min(c.cruise,laneLimit(curvature(c.s),grip));
+  const speed=Math.max(0,c.speed),target=Math.min(c.cruise,...[0,8,18,32].map(d=>laneLimit(curvature(clamp(c.s+dir*d,0,length)),grip)));
   let cap=Infinity;
   if(ahead)cap=(ahead.s-c.s)*dir-(ahead.l+c.l)/2-2.5;
   let playerGap=Infinity;
@@ -48,7 +52,7 @@ function trafficPlan(cars,player,length,dt,curvature,grip=1){
  return updates
 }
 function guidedMove(state,control,dt,geometry,vehicle){
- const {s,offset,speed}=state,curve=geometry.curvature(s),grip=control.grip,cap=Math.min(vehicle.max,laneLimit(curve,grip));
+ const {s,offset,speed}=state,curve=geometry.curvature(s),grip=control.grip,cap=Math.min(vehicle.max,...[0,8,18,32].map(d=>laneLimit(geometry.curvature(clamp(s+Math.sign(speed||1)*d,0,geometry.length)),grip)));
  let nv=clamp(speed+control.accel*dt,-5,cap);if(control.brake&&Math.abs(nv)<.18)nv=0;
  const lateral=clamp(control.steer,-1,1)*Math.min(3.2,Math.abs(nv)*.18);
  let nextOffset=clamp(offset+lateral*dt,-3.6+vehicle.w/2+.12,3.6-vehicle.w/2-.12);
