@@ -9,6 +9,9 @@ const { chromium } = require('playwright');
   await page.goto('http://127.0.0.1:8080/dev/',{waitUntil:'domcontentloaded',timeout:45000});
   await page.locator('#quickStart').click({timeout:30000});
   await page.waitForFunction(()=>!document.getElementById('garage').open&&document.getElementById('diagnostic').textContent.includes('Jogável'),{},{timeout:45000});
+  async function checkRadar(p,detect=false){await p.waitForFunction(detect=>{const a=document.getElementById('dashAlert'),d=document.getElementById('digitalDash'),r=a.getBoundingClientRect(),b=d.getBoundingClientRect(),style=getComputedStyle(a),state=window.RotaDebug.snapshot().driver;return r.width>100&&r.height>=24&&r.top>=b.top&&r.bottom<=b.bottom&&r.left>=b.left&&r.right<=b.right&&style.visibility==='visible'&&style.display!=='none'&&(!detect||state?.alert&&a.dataset.level!=='clear'&&/\d+ m/.test(a.textContent))},detect,{timeout:20000});}
+  await checkRadar(page,true);await page.screenshot({path:'rotabr-radar-smoke.png'});console.log('PASS: live forward vehicle detection and unclipped radar row in desktop');
+
   await page.keyboard.press('c');await page.keyboard.down('w');
   await page.waitForFunction(()=>Number(document.getElementById('kmh').textContent)>=3,{},{timeout:20000});await page.keyboard.up('w');
   await page.keyboard.down('w');await page.keyboard.down('d');
@@ -206,10 +209,10 @@ const { chromium } = require('playwright');
   }finally{await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})}
   await mobile.waitForFunction(()=>window.RotaDebug.snapshot().mobileUI.pointers.length===0&&!window.RotaDebug.snapshot().controls.keys.includes('w'),{},{timeout:10000});
   await mobile.locator('#camera').tap();await mobile.waitForFunction(()=>!document.getElementById('cockpit').hidden,{},{timeout:10000});
-  const layout=await mobile.evaluate(()=>{const d=document.getElementById('digitalDash').getBoundingClientRect(),t=document.getElementById('touch').getBoundingClientRect(),h=document.getElementById('topbar').getBoundingClientRect();return {dash:d.height,road:d.top-h.bottom,overlap:d.bottom>t.top,overflow:document.documentElement.scrollWidth>innerWidth,aspect:document.getElementById('cockpitArt').getAttribute('preserveAspectRatio')}});
+  await checkRadar(mobile);const layout=await mobile.evaluate(()=>{const d=document.getElementById('digitalDash').getBoundingClientRect(),t=document.getElementById('touch').getBoundingClientRect(),h=document.getElementById('topbar').getBoundingClientRect();return {dash:d.height,road:d.top-h.bottom,overlap:d.bottom>t.top,overflow:document.documentElement.scrollWidth>innerWidth,aspect:document.getElementById('cockpitArt').getAttribute('preserveAspectRatio')}});
   if(layout.overlap||layout.overflow||layout.road<200||layout.aspect.includes('none'))throw Error('Mobile layout '+JSON.stringify(layout));
   await mobile.screenshot({path:'rotabr-mobile-portrait.png'});await mobile.locator('#settingsOpen').tap();await mobile.waitForFunction(()=>document.getElementById('settingsDialog').open,{},{timeout:10000});const f=await mobile.evaluate(()=>window.RotaDebug.snapshot().player.s);await mobile.waitForTimeout(500);if((await mobile.evaluate(()=>window.RotaDebug.snapshot().player.s))!==f)throw Error('Settings should suspend driving');await mobile.locator('#settingsClose').tap();
-  await mobile.setViewportSize({width:844,height:390});await mobile.waitForTimeout(500);await mobile.screenshot({path:'rotabr-mobile-landscape.png'});console.log('PASS: mobile multi-touch acceleration and steering, release, portrait/landscape dashboard and modal suspension');
+  await mobile.setViewportSize({width:844,height:390});await mobile.waitForTimeout(500);await checkRadar(mobile);await mobile.screenshot({path:'rotabr-mobile-landscape.png'});console.log('PASS: mobile multi-touch acceleration and steering, release, portrait/landscape dashboard and modal suspension');
   {
   await mobile.locator('#settingsOpen').tap();await mobile.locator('#mobilityOpen').tap();
   await mobile.waitForFunction(()=>window.RotaDebug.snapshot().mobility?.kind==='rail'&&document.getElementById('mobilityCanvas').getBoundingClientRect().height>100,{},{timeout:30000});
