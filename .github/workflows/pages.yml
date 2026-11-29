@@ -38,7 +38,7 @@ jobs:
         run: |
           mkdir -p site/dev
           cp production/{index.html,style.css,game.js,infra.js,road.js} site/
-          cp development/{index.html,style.css,game.js,infra.js,road.js,rules.js,context.js} site/dev/
+          cp development/{index.html,style.css,game.js,infra.js,road.js,rules.js,context.js,geomap.js} site/dev/
           touch site/.nojekyll
       - name: Bundle local runtime assets
         run: |
@@ -56,6 +56,9 @@ jobs:
           test -s babylon.js
           test -s HavokPhysics.wasm
           cp -a . ../../vendor
+          get https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js maplibre-gl.js
+          get https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css maplibre-gl.css
+          get https://unpkg.com/three@0.160.1/build/three.min.js three.min.js
       - name: Validate infrastructure script
         run: |
           node --check site/dev/infra.js
@@ -63,6 +66,7 @@ jobs:
           node development/road.test.cjs
           node --check site/dev/rules.js
           node --check site/dev/context.js
+          node --check site/dev/geomap.js
           node development/rules.test.cjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
@@ -82,7 +86,9 @@ jobs:
         if: always()
         with:
           name: rotabr-browser-smoke
-          path: development/rotabr-smoke.png
+          path: |
+            development/rotabr-smoke.png
+            development/rotabr-geo-smoke.png
           if-no-files-found: ignore
   deploy:
     if: github.ref == 'refs/heads/main'
