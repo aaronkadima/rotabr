@@ -174,3 +174,7 @@ Circuito estendido a 2,2 km com dois ramais dirigíveis (A e B) e três terminai
 ## DEV 0.39 — retorno e desvio ponderado
 
 O ramal B retorna à rodovia: curva de aproximação de 1950 a 2100 m, faixa auxiliar até 2160 m, reincorporação manual à esquerda no modo guiado. O grafo passa a oferecer dois caminhos ao terminal principal; Dijkstra pondera tempo pelo índice de velocidade dos veículos da pista principal e velocidade de referência no ramal. A navegação e distância restante seguem o percurso escolhido, sem teletransporte do jogador. A colisão guiada existente continua ativa. O ramal A ainda termina em seu terminal; a circulação autônoma no retorno, circuito fechado completo e rotas reais permanecem etapas futuras. Testes de escolha por congestionamento e retorno adicionados; PROD preservada.
+
+## DEV 0.40 — circulação autônoma na rede
+
+Ramal B recebe um veículo inicial dedicado e candidatos da pista principal (cota determinística e recomendação ponderada). Veículos entram pela faixa auxiliar, percorrem o ramal, verificam espaço na faixa de retorno, reservam as faixas durante a reincorporação e param no limite se não houver espaço. Indicadores de velocidade média, veículos e fila nos segmentos de aproximação, principal e B; custos atualizados a cada segundo simulado e velocidades no cockpit. O ramal A conserva o terminal sem retorno. Modelo didático offline, sem dados ao vivo ou garantia absoluta de ausência de colisões. Testes unitários e Chromium adicionados; PROD preservada.

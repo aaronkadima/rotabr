@@ -57,7 +57,7 @@ function trafficControl(c,events,dt,grip=1){
 // Four-lane exercise only: reserve both lanes while a lane change is in progress.
 function occupied(c){return c.maneuver?[c.lane,c.maneuver.target]:[c.lane]}
 const RAMPS={entryStart:140,entryEnd:480,exitStart:800,exitEnd:1150,aux:9,main:5.4};
-function laneChangePlan(cars,player,length,dt,curvature,grip=1,ramps=false){
+function laneChangePlan(cars,player,length,dt,curvature,grip=1,ramps=false,network=false){
  const work=cars.map(c=>({...c,maneuver:c.maneuver?{...c.maneuver}:null,offset:c.offset??c.lane,signal:"",changeCooldown:Math.max(0,(c.changeCooldown||0)-dt),passes:c.passes||0}));
  function available(c,target){
   const candidates=work.filter(o=>o.id!==c.id&&!o.waiting&&o.dir===c.dir&&occupied(o).includes(target));
@@ -76,6 +76,8 @@ function laneChangePlan(cars,player,length,dt,curvature,grip=1,ramps=false){
    if(t>=1){if(Math.abs(m.target)<Math.abs(c.lane))c.passes++;c.lane=m.target;c.offset=c.lane;c.maneuver=null;c.signal="";c.changeCooldown=4}
    continue;
   }
+  if(network&&c.dir===1&&c.branchId==='B'){if(c.lane===33)continue;if(c.lane===9&&c.s>=RETURN.join&&grip>=.55&&available(c,5.4)){c.maneuver={target:5.4,age:0};c.signal="←"}continue}
+  if(network&&c.dir===1&&c.routeChoice==='B'&&c.s>=BRANCHES[1].start-100&&c.s<BRANCHES[1].commit){if(c.lane===9)continue;if(c.lane===5.4&&c.s>=BRANCHES[1].start+5&&c.s<BRANCHES[1].commit-70&&grip>=.55&&available(c,9)){c.maneuver={target:9,age:0};c.signal="→"}else if(c.lane===1.8&&c.s<BRANCHES[1].commit-100&&available(c,5.4)){c.maneuver={target:5.4,age:0};c.signal="→"}continue}
   if(ramps&&c.dir===1&&c.lane===RAMPS.aux){if(c.rampRole==="entry"&&c.s>=RAMPS.entryStart+35&&c.s<RAMPS.entryEnd-18&&grip>=.55&&available(c,RAMPS.main)){c.maneuver={target:RAMPS.main,age:0};c.signal="←"}continue}
   if(ramps&&c.rampRole==="exit"&&c.dir===1&&c.s>=RAMPS.exitStart-60&&c.s<RAMPS.exitEnd){if(c.lane===RAMPS.main&&c.s>=RAMPS.exitStart+15&&c.s<RAMPS.exitEnd-120&&grip>=.55&&available(c,RAMPS.aux)){c.maneuver={target:RAMPS.aux,age:0};c.signal="→"}else if(c.lane===1.8&&c.s<RAMPS.exitEnd-160&&available(c,RAMPS.main)){c.maneuver={target:RAMPS.main,age:0};c.signal="→"}continue}
   if(c.changeCooldown>0||c.speed<4||grip<.55||c.s<65||length-c.s<85||[0,30,65].some(d=>Math.abs(curvature(clamp(c.s+c.dir*d,0,length)))>.012))continue;
@@ -92,13 +94,15 @@ function laneChangePlan(cars,player,length,dt,curvature,grip=1,ramps=false){
  return work;
 }
 function trafficPlan(cars,player,length,dt,curvature,grip=1,barriers=[],events=[],options={}){
- if(options.laneChanges)cars=laneChangePlan(cars,player,length,dt,curvature,grip,!!options.ramps);
+ if(options.network)cars=prepareNetworkTraffic(cars,player,options.network);
+ if(options.laneChanges)cars=laneChangePlan(cars,player,length,dt,curvature,grip,!!options.ramps,!!options.network);
  // Snapshot and process front-to-back separately in each direction.
  const updates=[];for(const offset of new Set(cars.map(c=>c.lane))){
  const dir=Math.sign(offset)||1,lane=cars.filter(c=>c.lane===offset&&!c.waiting).sort((a,b)=>dir*(b.s-a.s));let ahead=null;
  for(const c of lane){
   const speed=Math.max(0,c.speed),control=trafficControl(c,events,dt,grip),target=Math.min(c.cruise,control.target,...[0,8,18,32].map(d=>laneLimit(curvature(clamp(c.s+dir*d,0,length)),grip)));
   let cap=control.cap,rampTarget=Infinity;
+  if(options.network&&c.branchId==='B'){rampTarget=14;if(c.lane===33){cap=Math.min(cap,Math.max(0,RETURN.join-c.s));}else if(c.lane===9){rampTarget=Math.min(14,Math.sqrt(Math.max(0,2*2.5*(RETURN.end-1-c.s))));cap=Math.min(cap,Math.max(0,RETURN.end-1-c.s))}}
   if(options.ramps&&c.lane===RAMPS.aux&&c.dir===1){if(c.rampRole==='entry'){cap=Math.min(cap,Math.max(0,RAMPS.entryEnd-25-c.s));rampTarget=18}else if(c.rampRole==='exit'){rampTarget=Math.max(4,Math.min(14,Math.sqrt(16+2*2.5*Math.max(0,RAMPS.exitEnd-20-c.s))));}}
   if(ahead)cap=Math.min(cap,(ahead.s-c.s)*dir-(ahead.l+c.l)/2-2.5);
   if(options.laneChanges)for(const o of cars){if(o.id===c.id||o.waiting||o.dir!==dir||o.lane===c.lane||!occupied(o).some(k=>occupied(c).includes(k)))continue;const d=(o.s-c.s)*dir;if(d>0)cap=Math.min(cap,d-(o.l+c.l)/2-2.5)}
@@ -108,13 +112,13 @@ function trafficPlan(cars,player,length,dt,curvature,grip=1,barriers=[],events=[
   let desired=Math.min(target,rampTarget);if(Number.isFinite(cap))desired=Math.min(desired,Math.max(0,(cap-1)/1.35),Math.sqrt(Math.max(0,2*3.5*cap)));
   let next=clamp(desired,speed-5*clamp(grip,.3,1)*dt,speed+1.6*dt);let travel=Math.min(next*dt,Math.max(0,cap));next=dt>0?travel/dt:0;
   let s=c.s+dir*travel,waiting=s>length-8||s<8||options.ramps&&c.rampRole==='exit'&&c.lane===RAMPS.aux&&s>=RAMPS.exitEnd-8;if(waiting)s=clamp(s,8,length-8);
-  const u={...c,s,speed:next,waiting,braking:next<speed-.1,controlRecords:control.records,controlReason:control.reason};updates.push(u);if(!waiting)ahead=u;
+  const u={...c,s,speed:next,waiting,braking:next<speed-.1,controlRecords:control.records,controlReason:control.reason};if(options.network&&c.branchId==='B'&&c.lane===33)u.offset=branchCenter(s,'B');if(options.network&&c.branchId==='B'&&c.lane===5.4&&!c.maneuver){u.branchId=null;u.routeChoice='done';u.returnCount=(c.returnCount||0)+1}updates.push(u);if(!waiting)ahead=u;
  }
  }
  // Respawn only into an unoccupied entry zone, never teleport into an existing car.
  for(const c of cars.filter(c=>c.waiting)){
   const respawnLane=options.ramps&&c.rampRole==='entry'?RAMPS.aux:options.ramps&&c.rampRole==='exit'?RAMPS.main:c.lane,start=options.ramps&&c.rampRole==='entry'?RAMPS.entryStart+12:c.dir===1?12:length-12,clear=updates.every(o=>o.waiting||!occupied(o).includes(respawnLane)||Math.abs(o.s-start)>(o.l+c.l)/2+18)&&(!player||Math.abs(player.s-start)>35);
-  updates.push({...c,s:clear?start:c.s,speed:0,waiting:!clear,braking:false,controlRecords:clear?{}:c.controlRecords,controlReason:"cruise",lane:clear?respawnLane:c.lane,offset:clear?respawnLane:c.lane,maneuver:null,signal:""})
+  updates.push({...c,s:clear?start:c.s,speed:0,waiting:!clear,braking:false,controlRecords:clear?{}:c.controlRecords,controlReason:"cruise",lane:clear?respawnLane:c.lane,offset:clear?respawnLane:c.lane,maneuver:null,signal:"",branchId:clear?null:c.branchId,routeChoice:clear?null:c.routeChoice})
  }
  return updates
 }
@@ -128,6 +132,8 @@ function branchDistance(from,to,id){let a=Math.min(from,to),b=Math.max(from,to),
 function shortestPath(edges,start,end){const dist=new Map([[start,0]]),prev=new Map(),pending=new Set([start]);while(pending.size){const n=[...pending].sort((a,b)=>dist.get(a)-dist.get(b))[0];pending.delete(n);if(n===end){const path=[n];while(prev.has(path[0]))path.unshift(prev.get(path[0]));return {distance:dist.get(n),path}}for(const e of edges){if(e.from!==n||!Number.isFinite(e.weight)||e.weight<0)continue;const d=dist.get(n)+e.weight;if(d<(dist.get(e.to)??Infinity)){dist.set(e.to,d);prev.set(e.to,n);pending.add(e.to)}}}return null}
 function networkPlans(p){const s=p.s,edges=[],targets=[];if(p.branch){const b=branchSpec(p.branchId);edges.push({from:'here',to:b.id,weight:branchDistance(s,b.destination,b.id)});targets.push({id:b.id,name:b.name,destination:b.destination})}else{let prev='here',at=s;for(const b of BRANCHES){if(s>=b.commit)continue;const fork='fork'+b.id;edges.push({from:prev,to:fork,weight:b.commit-at},{from:fork,to:b.id,weight:branchDistance(b.commit,b.destination,b.id)});targets.push({id:b.id,name:b.name,destination:b.destination,commit:b.commit});prev=fork;at=b.commit}edges.push({from:prev,to:'main',weight:Math.abs(NETWORK_END-at)});targets.push({id:'main',name:'Terminal principal',destination:NETWORK_END})}return targets.map(t=>({...t,...shortestPath(edges,'here',t.id)}))}
 function networkPlan(p,target='main',options){if(options?.reconnect){const plans=connectedPlans(p,options);return plans.find(x=>x.id===target)||plans.slice().sort((a,b)=>a.distance-b.distance)[0]}const plans=networkPlans(p);return plans.find(x=>x.id===target)||plans.slice().sort((a,b)=>a.distance-b.distance)[0]}
+function networkMetrics(cars){const active=cars.filter(c=>!c.waiting&&c.dir===1),segments=[{id:'approach',from:0,to:1650,branch:false},{id:'main',from:1650,to:2200,branch:false},{id:'B',from:1650,to:2160,branch:true}];return segments.map(q=>{const list=active.filter(c=>!!c.branchId===q.branch&&c.s>=q.from&&c.s<q.to);return {id:q.id,count:list.length,queued:list.filter(c=>c.speed<3).length,speed:list.length?Math.max(3,list.reduce((a,c)=>a+c.speed,0)/list.length):q.branch?14:18}})}
+function prepareNetworkTraffic(cars,player,options){const work=cars.map(c=>({...c})),b=BRANCHES[1];for(const c of work){if(c.waiting||c.dir!==1)continue;if(c.branchId==='B'&&c.lane===33&&c.s>=RETURN.join-.01){const clear=work.every(o=>o.id===c.id||o.waiting||Math.abs((o.offset??o.lane)-9)>(o.w+c.w)/2+.5||Math.abs(o.s-c.s)>(o.l+c.l)/2+8)&&(!player||Math.abs(player.offset-9)>(player.w+c.w)/2+.5||Math.abs(player.s-c.s)>(player.l+c.l)/2+8);if(clear){c.lane=9;c.offset=9;c.s=RETURN.join;c.maneuver=null}continue}if(c.branchId)continue;if(c.s>=b.start-100&&c.s<b.start&&!c.routeChoice&&!c.rampRole)c.routeChoice=(c.id%4===0||networkPlan({s:c.s},'main',{...options,reconnect:true}).viaReturn&&c.id%4===2)?'B':'main';if(c.routeChoice==='B'&&c.lane===9&&c.s>=b.commit){c.branchId='B';c.lane=33;c.offset=branchCenter(c.s,'B');c.maneuver=null}else if(c.routeChoice==='B'&&c.s>=b.commit&&c.lane!==9&&!c.maneuver)c.routeChoice='done'}return work}
 function connectedPlans(p,options={}){const s=p.s,edges=[],targets=[],mainSpeed=Math.max(3,options.mainSpeed||18),branchSpeed=Math.max(3,options.branchSpeed||14);const add=(from,to,distance,speed)=>edges.push({from,to,distance,weight:distance/speed});const addTarget=(id,name,destination)=>targets.push({id,name,destination});if(p.branch){const b=branchSpec(p.branchId);if(b.id==='A'||s<=b.destination){add('here',b.id,branchDistance(s,b.destination,b.id),branchSpeed);addTarget(b.id,b.name,b.destination)}if(b.id==='B'){add('here','returnB',branchDistance(s,Math.max(s,RETURN.join),'B')+Math.max(0,RETURN.end-Math.max(s,RETURN.join)),branchSpeed);add('returnB','main',NETWORK_END-RETURN.end,mainSpeed);addTarget('main','Terminal principal',NETWORK_END)}}else{let prev='here',at=s;for(const b of BRANCHES){if(s>=b.commit)continue;const fork='fork'+b.id;add(prev,fork,b.commit-at,mainSpeed);add(fork,b.id,branchDistance(b.commit,b.destination,b.id),branchSpeed);addTarget(b.id,b.name,b.destination);if(b.id==='B'){add(fork,'returnB',branchDistance(b.commit,RETURN.join,'B')+RETURN.end-RETURN.join,branchSpeed)}prev=fork;at=b.commit}add(prev,'main',Math.abs(NETWORK_END-at),mainSpeed);if(s<BRANCHES[1].commit)add('returnB','main',NETWORK_END-RETURN.end,mainSpeed);addTarget('main','Terminal principal',NETWORK_END)}return targets.map(t=>{const route=shortestPath(edges,'here',t.id),distance=route.path.slice(1).reduce((sum,n,i)=>sum+edges.find(e=>e.from===route.path[i]&&e.to===n).distance,0);return {...t,path:route.path,distance,eta:route.distance,viaReturn:route.path.includes('returnB')}})}
 function auxiliaryAt(s){return s>=RAMPS.entryStart&&s<=RAMPS.entryEnd||BRANCHES.some(b=>s>=b.start&&s<=b.commit)}
 function rampDrive(state,next,control,vehicle,reconnect=false){
@@ -158,5 +164,5 @@ function guidedMove(state,control,dt,geometry,vehicle){
  if(ns===0||ns===geometry.length)nv=0;
  const next={s:ns,offset:nextOffset,speed:nv};return geometry.ramps?rampDrive(state,next,control,vehicle,!!geometry.reconnect):next
 }
-const api={RAMPS,BRANCH,BRANCHES,NETWORK_END,RETURN,connectedPlans,branchCenter,branchHeading,branchDistance,branchSpec,shortestPath,networkPlans,networkPlan,auxiliaryAt,rampDrive,smooth,wrapAngle,laneLimit,safeGap,trafficControl,laneChangePlan,trafficPlan,guidedMove};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaRoad=api;
+const api={RAMPS,BRANCH,BRANCHES,NETWORK_END,RETURN,connectedPlans,networkMetrics,prepareNetworkTraffic,branchCenter,branchHeading,branchDistance,branchSpec,shortestPath,networkPlans,networkPlan,auxiliaryAt,rampDrive,smooth,wrapAngle,laneLimit,safeGap,trafficControl,laneChangePlan,trafficPlan,guidedMove};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaRoad=api;
 })(typeof window!=="undefined"?window:globalThis);
