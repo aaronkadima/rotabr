@@ -37,8 +37,8 @@ jobs:
       - name: Assemble immutable deployment artifact
         run: |
           mkdir -p site/dev
-          cp production/{index.html,style.css,game.js} site/
-          cp development/{index.html,style.css,game.js,infra.js,road.js} site/dev/
+          cp production/{index.html,style.css,game.js,infra.js,road.js} site/
+          cp development/{index.html,style.css,game.js,infra.js,road.js,rules.js,context.js} site/dev/
           touch site/.nojekyll
       - name: Bundle local runtime assets
         run: |
@@ -55,11 +55,15 @@ jobs:
           get https://assets.babylonjs.com/environments/environmentSpecular.env environmentSpecular.env || true
           test -s babylon.js
           test -s HavokPhysics.wasm
+          cp -a . ../../vendor
       - name: Validate infrastructure script
         run: |
           node --check site/dev/infra.js
           node --check site/dev/road.js
           node development/road.test.cjs
+          node --check site/dev/rules.js
+          node --check site/dev/context.js
+          node development/rules.test.cjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
