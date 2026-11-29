@@ -65,7 +65,7 @@ function refreshClearance(snapshot,dt,force=false){
 function cameraFor(snapshot){
  const p=snapshot.player,offset=(distance)=>[p.lon+Math.sin(p.yaw)*distance/(111320*Math.cos(p.lat*RAD)),p.lat+Math.cos(p.yaw)*distance/111132];
  if(snapshot.camera===2){lastCameraPath=[];return {center:offset(0),bearing:p.yaw/RAD,pitch:50,zoom:17.6}}
- const cockpit=snapshot.camera===1,eye=offset(cockpit?.05:-7.5),target=offset(cockpit?6.5:5),ground=height(p),eyeAltitude=ground+(cockpit?Math.max(1.25,p.spec.h*.82):4.3),targetAltitude=ground+.12;
+ const cockpit=snapshot.camera===1,driverShift=cockpit&&p.spec.key!=="moto"?-Math.min(.34,p.spec.w*.19):0,side=point=>[point[0]+Math.cos(p.yaw)*driverShift/(111320*Math.cos(p.lat*RAD)),point[1]-Math.sin(p.yaw)*driverShift/111132],eye=side(offset(cockpit?.25:-7.5)),target=side(offset(cockpit?8:5)),ground=height(p),eyeAltitude=ground+(cockpit?Math.max(1.25,p.spec.h*.82):4.3),targetAltitude=ground+.12;
  lastCameraPath=[eye,offset(0),target];
  try{if(typeof map.calculateCameraOptionsFromTo==="function"){const o=map.calculateCameraOptionsFromTo(eye,eyeAltitude,target,targetAltitude);if(Number.isFinite(o.zoom)&&Number.isFinite(o.pitch))return {...o,pitch:clamp(o.pitch,0,80),zoom:clamp(o.zoom,15,23.5)}}}catch{}
  return {center:target,bearing:p.yaw/RAD,zoom:cockpit?22:20.5,pitch:cockpit?76:70}
