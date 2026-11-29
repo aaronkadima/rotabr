@@ -38,7 +38,7 @@ jobs:
         run: |
           mkdir -p site/dev
           cp production/{index.html,style.css,game.js,infra.js,road.js} site/
-          cp development/{index.html,style.css,game.js,infra.js,road.js,rules.js,context.js,geomap.js,routing.js} site/dev/
+          cp development/{index.html,style.css,game.js,infra.js,road.js,rules.js,context.js,geomap.js,routing.js,life.js} site/dev/
           touch site/.nojekyll
       - name: Restore validated geographic route cache
         uses: actions/cache@v4
@@ -76,6 +76,8 @@ jobs:
           node --check site/dev/context.js
           node --check site/dev/geomap.js
           node --check site/dev/routing.js
+          node --check site/dev/life.js
+          node development/life.test.cjs
           node development/rules.test.cjs
       - uses: actions/configure-pages@v5
       - name: Install browser smoke test dependencies
