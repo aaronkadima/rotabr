@@ -1,0 +1,17 @@
+/* Educational planar vehicle dynamics. SI units; approximate parameters, not calibrated vehicle data. */
+(function(root){
+"use strict";
+const G=9.81,clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const profiles={hatch:{wheelbase:2.55,cg:.55,track:1.52,front:.59,drive:"front",brake:.72,steer:.48,rolling:.014,drag:.00034},van:{wheelbase:3.35,cg:.90,track:1.72,front:.55,drive:"rear",brake:.68,steer:.43,rolling:.016,drag:.00048},pickup:{wheelbase:3.15,cg:.76,track:1.63,front:.56,drive:"all",brake:.70,steer:.45,rolling:.017,drag:.00043},moto:{wheelbase:1.42,cg:.63,track:0,front:.48,drive:"rear",brake:.70,steer:.35,rolling:.018,drag:.00030},truck:{wheelbase:5.1,cg:1.45,track:2.04,front:.39,drive:"rear",brake:.48,steer:.40,rolling:.020,drag:.00042}};
+function surface(wet=0,off=false){return (off?.42:.86)*(1-.48*clamp(wet,0,1))}
+function loads(key,m,ax,ay=0,grade=0){const p=profiles[key]||profiles.hatch,N=m*G/Math.sqrt(1+grade*grade),front=clamp(p.front-ax*p.cg/(G*p.wheelbase),.08,.92),side=p.track?clamp(ay*p.cg/(G*p.track),-.42,.42):0;return {front:N*front,rear:N*(1-front),left:N*(.5+side),right:N*(.5-side),frontShare:front,sideShare:.5+side}}
+function evaluate(o){const p=profiles[o.key]||profiles.hatch,m=Math.max(1,o.mass),v=o.speed,abs=Math.abs(v),grade=clamp(o.grade||0,-.35,.35),mu=surface(o.wet,o.off),normal=G/Math.sqrt(1+grade*grade),limit=mu*normal,steer=clamp(o.steer||0,-1,1),curvature=o.guided?(o.curvature||0):Math.tan(steer*p.steer/(1+abs*.065))/p.wheelbase,ay=v*v*curvature,used=Math.min(limit,Math.abs(ay)),budget=Math.sqrt(Math.max(0,limit*limit-used*used)),gravity=-G*grade/Math.sqrt(1+grade*grade),drag=Math.sign(v)*(p.rolling*G+p.drag*v*v),braking=!!o.brake||!!o.reverse&&v>.2,thrust=o.energy>0?Math.max(0,o.force)/m:0;
+ let requested=braking?-Math.sign(v)*Math.min(abs/Math.max(.001,o.dt),limit):o.throttle?thrust:o.reverse&&o.energy>0?-thrust*.65:0;
+ const estimate=loads(o.key,m,requested,ay,grade),driveShare=p.drive==="all"?1:p.drive==="front"?estimate.frontShare:1-estimate.frontShare,brakeShare=Math.min(1,estimate.frontShare/p.brake,(1-estimate.frontShare)/(1-p.brake));
+ const tireCap=budget*(braking?Math.max(.55,brakeShare):driveShare),tire=clamp(requested,-tireCap,tireCap);let accel=tire+gravity-drag;if(braking&&v!==0&&Math.sign(v+accel*o.dt)!==Math.sign(v))accel=-v/o.dt;if(!o.throttle&&!o.reverse&&abs<.03&&Math.abs(gravity)<p.rolling*G)accel=0;
+ const actualAy=clamp(ay,-limit,limit),yawRate=abs>.2?clamp(v*curvature,-limit/abs,limit/abs):0,normalLoads=loads(o.key,m,tire,actualAy,grade),usage=Math.hypot(tire,ay)/Math.max(.01,limit),roll=o.key==="moto"?-Math.atan(actualAy/G):clamp(-actualAy*p.cg/G*.11,-.13,.13),pitch=clamp(-tire*p.cg/G*.09,-.10,.10);
+ const decel=Math.max(.1,mu*normal*Math.max(.55,brakeShare)+G*grade/Math.sqrt(1+grade*grade)),stopping=abs*.9+abs*abs/(2*decel);
+ return {accel,mu,grip:mu/.86,limit,ay,actualAy,yawRate,usage,roll,pitch,loads:normalLoads,stopping,warning:usage>=1?"limit":usage>=.8?"attention":"normal",lateralScale:Math.abs(ay)>limit?limit/Math.abs(ay):1}
+}
+const api={profiles,surface,loads,evaluate};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaDynamics=api;
+})(typeof window!=="undefined"?window:globalThis);
