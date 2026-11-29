@@ -30,5 +30,21 @@ const { chromium } = require('playwright');
   await page.keyboard.press('c');await page.keyboard.down('w');
   await page.waitForFunction(()=>Number(document.getElementById('kmh').textContent)>=3,{},{timeout:20000});await page.keyboard.up('w');
   if(errors.length)throw Error(errors.join('; '));console.log('PASS: PROD 0.7 launch and acceleration');
+  // Geographical integration test, with deterministic mock route/style/DEM rather than external API availability.
+  const zlib=require('node:zlib');
+  function pngChunk(type,data){const b=Buffer.concat([Buffer.from(type),data]);let crc=0xffffffff;for(const n of b){crc^=n;for(let k=0;k<8;k++)crc=(crc>>>1)^((crc&1)?0xedb88320:0)}let len=Buffer.alloc(4),check=Buffer.alloc(4);len.writeUInt32BE(data.length);check.writeUInt32BE((crc^0xffffffff)>>>0);return Buffer.concat([len,b,check])}
+  const ih=Buffer.alloc(13);ih.writeUInt32BE(256);ih.writeUInt32BE(256,4);ih[8]=8;ih[9]=2;const raw=Buffer.alloc((256*3+1)*256);for(let y=0;y<256;y++)for(let x=0;x<256;x++){let i=y*769+1+x*3;raw[i]=128;raw[i+1]=10;raw[i+2]=0}
+  const dem=Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),pngChunk('IHDR',ih),pngChunk('IDAT',zlib.deflateSync(raw)),pngChunk('IEND',Buffer.alloc(0))]);
+  const coords=[[-43.1908,-22.8998],[-43.1898,-22.8998],[-43.1888,-22.8994],[-43.182,-22.8994]];
+  const style={version:8,sources:{roads:{type:'geojson',data:{type:'Feature',geometry:{type:'LineString',coordinates:coords},properties:{}}},buildings:{type:'geojson',data:{type:'Feature',geometry:{type:'Polygon',coordinates:[[[-43.1904,-22.8996],[-43.1902,-22.8996],[-43.1902,-22.89945],[-43.1904,-22.89945],[-43.1904,-22.8996]]]},properties:{}}}},layers:[{id:'background',type:'background',paint:{'background-color':'#c6c9aa'}},{id:'street',type:'line',source:'roads',paint:{'line-color':'#777b7c','line-width':16}},{id:'test-buildings',type:'fill-extrusion',source:'buildings',paint:{'fill-extrusion-color':'#c3b9a7','fill-extrusion-height':15}}]};
+  await page.unroute('**/*');await page.route('**/*',async route=>{const u=new URL(route.request().url()),headers={'access-control-allow-origin':'*'};if(u.hostname==='127.0.0.1')return route.continue();if(u.hostname==='routing.openstreetmap.de')return route.fulfill({json:{routes:[{distance:940,geometry:{coordinates:coords},legs:[]}]},headers});if(u.hostname==='tiles.openfreemap.org')return route.fulfill({json:style,headers});if(u.hostname==='s3.amazonaws.com')return route.fulfill({body:dem,contentType:'image/png',headers});if(u.hostname==='overpass-api.de')return route.fulfill({json:{elements:[]},headers});return route.abort()});
+  await page.goto('http://127.0.0.1:8080/dev/',{waitUntil:'domcontentloaded',timeout:45000});
+  await page.locator('#corridor').selectOption('rio');await page.locator('#worldMode').selectOption('geo');await page.locator('#start').click({timeout:30000});
+  await page.waitForFunction(()=>{const x=window.RotaDebug?.snapshot();return x?.geo?.ready&&x.geo.frameCount>1&&document.getElementById('geoWorld').classList.contains('active')},{},{timeout:45000});
+  await page.locator('#geoTheme').selectOption('urban');await page.locator('#geoRelief').uncheck();
+  await page.keyboard.press('c');await page.keyboard.down('w');await page.waitForFunction(()=>window.RotaDebug.snapshot().player.s>8,{},{timeout:25000});await page.keyboard.up('w');
+  const geo=await page.evaluate(()=>window.RotaDebug.snapshot());if(geo.geo.theme!=='urban'||geo.geo.terrainOn!==false||!geo.geo.shown||geo.geo.frameCount<2)throw Error('Map renderer controls failed: '+JSON.stringify(geo.geo));
+  await page.screenshot({path:'rotabr-geo-smoke.png'});await page.locator('#geoToggle').click();if(await page.locator('#geoWorld').evaluate(el=>el.classList.contains('active')))throw Error('Local fallback did not restore');
+  if(errors.length)throw Error(errors.join('; '));console.log('PASS: metric map vehicle layer, mock geographic driving, theme, relief, local fallback');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exit(1)});
