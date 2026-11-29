@@ -52,7 +52,7 @@ function trafficPlan(cars,player,length,dt,curvature,grip=1,barriers=[]){
  return updates
 }
 function guidedMove(state,control,dt,geometry,vehicle){
- const {s,offset,speed}=state,curve=geometry.curvature(s),grip=control.grip,cap=Math.min(vehicle.max,...[0,8,18,32].map(d=>laneLimit(geometry.curvature(clamp(s+Math.sign(speed||1)*d,0,geometry.length)),grip)));
+ const {s,offset,speed}=state,curve=geometry.curvature(s),grip=control.grip,cap=control.autoBrake?Math.min(vehicle.max,...[0,8,18,32].map(d=>laneLimit(geometry.curvature(clamp(s+Math.sign(speed||1)*d,0,geometry.length)),grip))):vehicle.max;
  let nv=clamp(speed+control.accel*dt,-5,cap);if(control.brake&&Math.abs(nv)<.18)nv=0;
  const lateral=clamp(control.steer,-1,1)*Math.min(3.2,Math.abs(nv)*.18);
  let nextOffset=clamp(offset+lateral*dt,-3.6+vehicle.w/2+.12,3.6-vehicle.w/2-.12);
