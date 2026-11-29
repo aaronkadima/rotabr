@@ -56,7 +56,8 @@ function trafficControl(c,events,dt,grip=1){
 }
 // Four-lane exercise only: reserve both lanes while a lane change is in progress.
 function occupied(c){return c.maneuver?[c.lane,c.maneuver.target]:[c.lane]}
-function laneChangePlan(cars,player,length,dt,curvature,grip=1){
+const RAMPS={entryStart:140,entryEnd:480,exitStart:800,exitEnd:1150,aux:9,main:5.4};
+function laneChangePlan(cars,player,length,dt,curvature,grip=1,ramps=false){
  const work=cars.map(c=>({...c,maneuver:c.maneuver?{...c.maneuver}:null,offset:c.offset??c.lane,signal:"",changeCooldown:Math.max(0,(c.changeCooldown||0)-dt),passes:c.passes||0}));
  function available(c,target){
   const candidates=work.filter(o=>o.id!==c.id&&!o.waiting&&o.dir===c.dir&&occupied(o).includes(target));
@@ -75,6 +76,8 @@ function laneChangePlan(cars,player,length,dt,curvature,grip=1){
    if(t>=1){if(Math.abs(m.target)<Math.abs(c.lane))c.passes++;c.lane=m.target;c.offset=c.lane;c.maneuver=null;c.signal="";c.changeCooldown=4}
    continue;
   }
+  if(ramps&&c.dir===1&&c.lane===RAMPS.aux){if(c.rampRole==="entry"&&c.s>=RAMPS.entryStart+35&&c.s<RAMPS.entryEnd-18&&grip>=.55&&available(c,RAMPS.main)){c.maneuver={target:RAMPS.main,age:0};c.signal="←"}continue}
+  if(ramps&&c.rampRole==="exit"&&c.dir===1&&c.s>=RAMPS.exitStart-60&&c.s<RAMPS.exitEnd){if(c.lane===RAMPS.main&&c.s>=RAMPS.exitStart+15&&c.s<RAMPS.exitEnd-120&&grip>=.55&&available(c,RAMPS.aux)){c.maneuver={target:RAMPS.aux,age:0};c.signal="→"}else if(c.lane===1.8&&c.s<RAMPS.exitEnd-160&&available(c,RAMPS.main)){c.maneuver={target:RAMPS.main,age:0};c.signal="→"}continue}
   if(c.changeCooldown>0||c.speed<4||grip<.55||c.s<65||length-c.s<85||[0,30,65].some(d=>Math.abs(curvature(clamp(c.s+c.dir*d,0,length)))>.012))continue;
   const outer=c.dir*5.4,inner=c.dir*1.8;if(c.lane!==outer&&c.lane!==inner)continue;
   const ahead=work.filter(o=>o.id!==c.id&&!o.waiting&&o.dir===c.dir&&occupied(o).includes(c.lane)&&(o.s-c.s)*c.dir>0).sort((a,b)=>(a.s-b.s)*c.dir)[0];
@@ -89,28 +92,29 @@ function laneChangePlan(cars,player,length,dt,curvature,grip=1){
  return work;
 }
 function trafficPlan(cars,player,length,dt,curvature,grip=1,barriers=[],events=[],options={}){
- if(options.laneChanges)cars=laneChangePlan(cars,player,length,dt,curvature,grip);
+ if(options.laneChanges)cars=laneChangePlan(cars,player,length,dt,curvature,grip,!!options.ramps);
  // Snapshot and process front-to-back separately in each direction.
  const updates=[];for(const offset of new Set(cars.map(c=>c.lane))){
  const dir=Math.sign(offset)||1,lane=cars.filter(c=>c.lane===offset&&!c.waiting).sort((a,b)=>dir*(b.s-a.s));let ahead=null;
  for(const c of lane){
   const speed=Math.max(0,c.speed),control=trafficControl(c,events,dt,grip),target=Math.min(c.cruise,control.target,...[0,8,18,32].map(d=>laneLimit(curvature(clamp(c.s+dir*d,0,length)),grip)));
-  let cap=control.cap;
+  let cap=control.cap,rampTarget=Infinity;
+  if(options.ramps&&c.lane===RAMPS.aux&&c.dir===1){if(c.rampRole==='entry'){cap=Math.min(cap,Math.max(0,RAMPS.entryEnd-25-c.s));rampTarget=18}else if(c.rampRole==='exit'){rampTarget=Math.max(4,Math.min(14,Math.sqrt(16+2*2.5*Math.max(0,RAMPS.exitEnd-20-c.s))));}}
   if(ahead)cap=Math.min(cap,(ahead.s-c.s)*dir-(ahead.l+c.l)/2-2.5);
   if(options.laneChanges)for(const o of cars){if(o.id===c.id||o.waiting||o.dir!==dir||o.lane===c.lane||!occupied(o).some(k=>occupied(c).includes(k)))continue;const d=(o.s-c.s)*dir;if(d>0)cap=Math.min(cap,d-(o.l+c.l)/2-2.5)}
   let playerGap=Infinity;
   if(player&&occupied(c).some(k=>Math.abs(player.offset-k)<(player.w+c.w)/2+.2)||player&&Math.abs(player.offset-(c.offset??c.lane))<(player.w+c.w)/2+.2){let g=(player.s-c.s)*dir-(player.l+c.l)/2-2.5;if(g>=-(player.l+c.l)/2)playerGap=g}
   cap=Math.min(cap,playerGap);for(const b of barriers){const d=(b.s-c.s)*dir;if(b.dir===dir&&d>=0&&(b.carId==null||b.carId===c.id))cap=Math.min(cap,Math.max(0,d-c.l/2-1));}
-  let desired=target;if(Number.isFinite(cap))desired=Math.min(desired,Math.max(0,(cap-1)/1.35),Math.sqrt(Math.max(0,2*3.5*cap)));
+  let desired=Math.min(target,rampTarget);if(Number.isFinite(cap))desired=Math.min(desired,Math.max(0,(cap-1)/1.35),Math.sqrt(Math.max(0,2*3.5*cap)));
   let next=clamp(desired,speed-5*clamp(grip,.3,1)*dt,speed+1.6*dt);let travel=Math.min(next*dt,Math.max(0,cap));next=dt>0?travel/dt:0;
-  let s=c.s+dir*travel,waiting=s>length-8||s<8;if(waiting)s=clamp(s,8,length-8);
+  let s=c.s+dir*travel,waiting=s>length-8||s<8||options.ramps&&c.rampRole==='exit'&&c.lane===RAMPS.aux&&s>=RAMPS.exitEnd-8;if(waiting)s=clamp(s,8,length-8);
   const u={...c,s,speed:next,waiting,braking:next<speed-.1,controlRecords:control.records,controlReason:control.reason};updates.push(u);if(!waiting)ahead=u;
  }
  }
  // Respawn only into an unoccupied entry zone, never teleport into an existing car.
  for(const c of cars.filter(c=>c.waiting)){
-  const start=c.dir===1?12:length-12,clear=updates.every(o=>o.waiting||!occupied(o).includes(c.lane)||Math.abs(o.s-start)>(o.l+c.l)/2+18)&&(!player||Math.abs(player.s-start)>35);
-  updates.push({...c,s:clear?start:c.s,speed:0,waiting:!clear,braking:false,controlRecords:clear?{}:c.controlRecords,controlReason:"cruise",offset:c.lane,maneuver:null,signal:""})
+  const respawnLane=options.ramps&&c.rampRole==='entry'?RAMPS.aux:options.ramps&&c.rampRole==='exit'?RAMPS.main:c.lane,start=options.ramps&&c.rampRole==='entry'?RAMPS.entryStart+12:c.dir===1?12:length-12,clear=updates.every(o=>o.waiting||!occupied(o).includes(respawnLane)||Math.abs(o.s-start)>(o.l+c.l)/2+18)&&(!player||Math.abs(player.s-start)>35);
+  updates.push({...c,s:clear?start:c.s,speed:0,waiting:!clear,braking:false,controlRecords:clear?{}:c.controlRecords,controlReason:"cruise",lane:clear?respawnLane:c.lane,offset:clear?respawnLane:c.lane,maneuver:null,signal:""})
  }
  return updates
 }
@@ -123,5 +127,5 @@ function guidedMove(state,control,dt,geometry,vehicle){
  if(ns===0||ns===geometry.length)nv=0;
  return {s:ns,offset:nextOffset,speed:nv}
 }
-const api={smooth,wrapAngle,laneLimit,safeGap,trafficControl,laneChangePlan,trafficPlan,guidedMove};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaRoad=api;
+const api={RAMPS,smooth,wrapAngle,laneLimit,safeGap,trafficControl,laneChangePlan,trafficPlan,guidedMove};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaRoad=api;
 })(typeof window!=="undefined"?window:globalThis);
