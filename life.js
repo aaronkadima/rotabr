@@ -17,7 +17,7 @@ function create(length,station,limit,urban){let actors=[],events=[],last=new Set
  const at=f=>clamp(length*f,30,length-25);
  for(const [i,f] of [.20,.68].entries())events.push({id:"radar"+i,kind:"radar",s:at(f),limit,offset:4.9});
  events.push({id:"service",kind:"fuel",s:station,offset:10},{id:"policepost",kind:"policepost",s:at(.38),offset:8},{id:"police",kind:"police",s:at(.38)+8,offset:5.2});
- for(const [kind,f,offset,speed] of [["ambulance",.08,-1.8,13],["cyclist",.12,4.05,3.5],["cyclist",.54,4.05,4.5],["scooter",.18,-4.25,3],["pedestrian",.10,5.3,1.15],["pedestrian",.24,-5.3,1.25]]){if(!urban&&["cyclist","scooter","pedestrian"].includes(kind))continue;actors.push({id:kind+actors.length,kind,s:at(f),offset,speed,dir:kind==="ambulance"||offset<0?-1:1})}
+ for(const [kind,f,offset,speed] of [["cyclist",.12,4.05,3.5],["cyclist",.54,4.05,4.5],["scooter",.18,-4.25,3],["pedestrian",.10,5.3,1.15],["pedestrian",.24,-5.3,1.25]]){if(!urban&&["cyclist","scooter","pedestrian"].includes(kind))continue;actors.push({id:kind+actors.length,kind,s:at(f),offset,speed,dir:kind==="ambulance"||offset<0?-1:1})}
  // All roadside objects and actors are explicitly simulated, not OSM observations.
  return {events,actors,step(dt,previous,current,speedKmh,limitAt){clock+=dt;const notices=[];for(const a of actors){a.s+=a.dir*a.speed*dt;if(a.s<15)a.s=length-15;if(a.s>length-15)a.s=15}
  for(const e of events){if(e.kind==="radar"&&previous<e.s&&current>=e.s&&!last.has(e.id)){last.add(e.id);const limit=limitAt(e.s);notices.push({kind:"radar",over:speedKmh>limit+7,limit,amount:130})}}
