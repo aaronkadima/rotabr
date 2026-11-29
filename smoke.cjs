@@ -145,7 +145,7 @@ const { chromium } = require('playwright');
   await page.locator('#settingsOpen').click();await page.locator('#trafficMode').selectOption('normal');await page.locator('#settingsClose').click();console.log('PASS: driver dashboard metrics, peak traffic setting and two validated alternative routes');
   }
 
-  await page.locator('#settingsOpen').click();await page.locator('#fleetOpen').click();await page.waitForFunction(()=>document.getElementById('fleetDialog').open&&document.querySelectorAll('.fleet-card').length===5,{},{timeout:10000});
+  await page.locator('#settingsOpen').click();await page.locator('#fleetOpen').click();await page.waitForFunction(()=>document.getElementById('fleetDialog').open&&document.querySelectorAll('#fleetList .fleet-card').length===5,{},{timeout:10000});
   if(!(await page.locator('#fleetList').textContent()).includes('Próprio')||!(await page.locator('#fleetList').textContent()).includes('Empréstimo'))throw Error('Ownership indicators missing');
   if(!await page.locator('[data-fleet="van"]').isDisabled())throw Error('Transactions must be disabled during driving');
   await page.screenshot({path:'rotabr-fleet-smoke.png'});await page.locator('#fleetClose').click();await page.locator('#stopMission').click();
@@ -171,6 +171,15 @@ const { chromium } = require('playwright');
   await page.screenshot({path:'rotabr-journey-smoke.png'});await page.locator('#worldMode').selectOption('local');await page.locator('#start').click();
   await page.waitForFunction(()=>{const s=window.RotaDebug.snapshot();return s.active&&s.longJourney&&s.journey?.index===0&&!document.getElementById('garage').open},{},{timeout:90000});
   await page.locator('#nextDestination').click();if((await page.evaluate(()=>window.RotaDebug.snapshot().journey.index))!==0)throw Error('Journey skipped an unfinished stage');console.log('PASS: interstate itinerary planner, first stage launch and premature advancement guard');
+  {
+  await page.locator('#settingsOpen').click();await page.locator('#incidentMode').selectOption('on');await page.locator('#stopMission').click();
+  await page.locator('#playMode').selectOption('explore');await page.locator('#corridor').selectOption('custom');await page.locator('#customA').fill('-22.8998, -43.1908');await page.locator('#customB').fill('-22.9088, -43.1908');
+  await page.route('https://routing.openstreetmap.de/routed-car/route/v1/driving/**',route=>{const pts=Array.from({length:21},(_,i)=>[-43.1908,-22.8998-.009*i/20]);return route.fulfill({json:{routes:[{distance:1000.188,duration:120,geometry:{coordinates:pts},legs:[]}]},headers:{'access-control-allow-origin':'*'}})});
+  await page.locator('#start').click();await page.waitForFunction(()=>{const s=window.RotaDebug.snapshot();return s.active&&s.freeExplore&&!s.longJourney&&s.incidents?.events.some(e=>e.state==='active')&&!document.getElementById('garage').open},{},{timeout:60000});
+  await page.waitForFunction(()=>!document.getElementById('dashIncident').hidden&&document.getElementById('dashIncident').textContent.includes('Obras'),{},{timeout:15000});
+  await page.screenshot({path:'rotabr-incident-smoke.png'});console.log('PASS: incident activation, GPS and digital dashboard in a controlled road scenario');
+  }
+
   await page.close();
   const phone=await browser.newContext({viewport:{width:390,height:844},deviceScaleFactor:2,isMobile:true,hasTouch:true});const mobile=await phone.newPage(),mobileErrors=[];mobile.on('pageerror',e=>mobileErrors.push(e.message));
   await mobile.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
