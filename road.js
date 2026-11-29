@@ -56,8 +56,8 @@ function trafficControl(c,events,dt,grip=1){
 }
 function trafficPlan(cars,player,length,dt,curvature,grip=1,barriers=[],events=[]){
  // Snapshot and process front-to-back separately in each direction.
- const updates=[];for(const dir of [1,-1]){
- const lane=cars.filter(c=>c.dir===dir&&!c.waiting).sort((a,b)=>dir*(b.s-a.s));let ahead=null;
+ const updates=[];for(const offset of new Set(cars.map(c=>c.lane))){
+ const dir=Math.sign(offset)||1,lane=cars.filter(c=>c.lane===offset&&!c.waiting).sort((a,b)=>dir*(b.s-a.s));let ahead=null;
  for(const c of lane){
   const speed=Math.max(0,c.speed),control=trafficControl(c,events,dt,grip),target=Math.min(c.cruise,control.target,...[0,8,18,32].map(d=>laneLimit(curvature(clamp(c.s+dir*d,0,length)),grip)));
   let cap=control.cap;
@@ -73,7 +73,7 @@ function trafficPlan(cars,player,length,dt,curvature,grip=1,barriers=[],events=[
  }
  // Respawn only into an unoccupied entry zone, never teleport into an existing car.
  for(const c of cars.filter(c=>c.waiting)){
-  const start=c.dir===1?12:length-12,clear=updates.every(o=>o.waiting||o.dir!==c.dir||Math.abs(o.s-start)>(o.l+c.l)/2+18)&&(!player||Math.abs(player.s-start)>35);
+  const start=c.dir===1?12:length-12,clear=updates.every(o=>o.waiting||o.lane!==c.lane||Math.abs(o.s-start)>(o.l+c.l)/2+18)&&(!player||Math.abs(player.s-start)>35);
   updates.push({...c,s:clear?start:c.s,speed:0,waiting:!clear,braking:false,controlRecords:clear?{}:c.controlRecords,controlReason:"cruise"})
  }
  return updates
@@ -82,7 +82,7 @@ function guidedMove(state,control,dt,geometry,vehicle){
  const {s,offset,speed}=state,curve=geometry.curvature(s),grip=control.grip,cap=control.autoBrake?Math.min(vehicle.max,...[0,8,18,32].map(d=>laneLimit(geometry.curvature(clamp(s+Math.sign(speed||1)*d,0,geometry.length)),grip))):vehicle.max;
  let nv=clamp(speed+control.accel*dt,-5,cap);if(control.brake&&Math.abs(nv)<.18)nv=0;
  const lateral=clamp(control.steer,-1,1)*Math.min(3.2,Math.abs(nv)*.18);
- let nextOffset=clamp(offset+lateral*dt,-3.6+vehicle.w/2+.12,3.6-vehicle.w/2-.12);
+ const halfWidth=geometry.halfWidth||3.6;let nextOffset=clamp(offset+lateral*dt,-halfWidth+vehicle.w/2+.12,halfWidth-vehicle.w/2-.12);
  let ns=clamp(s+nv*dt/(Math.max(.55,1-curve*nextOffset)),0,geometry.length);
  if(ns===0||ns===geometry.length)nv=0;
  return {s:ns,offset:nextOffset,speed:nv}

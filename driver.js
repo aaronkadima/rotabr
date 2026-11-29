@@ -42,7 +42,7 @@ function surroundings(p,objects=[],signal="",laneEnabled=true){
    choose("rear",{kind,gap:longGap,ttc,level:critical?"critical":warning?"warning":"info"});
   }
  }
- if(laneEnabled&&p.road&&Number.isFinite(p.road.offset)&&p.speed>=5){const shift=p.road.offset-1.8,k=shift<0?"left":"right";if(Math.abs(shift)+p.w/2>=1.8&&signal!==(k==="left"?"←":"→"))out.lane=k}
+ if(laneEnabled&&p.road&&Number.isFinite(p.road.offset)&&p.speed>=5){const centers=p.road.centers||[1.8],center=centers.reduce((a,b)=>Math.abs(b-p.road.offset)<Math.abs(a-p.road.offset)?b:a),shift=p.road.offset-center,k=shift<0?"left":"right";if(Math.abs(shift)+p.w/2>=1.8&&signal!==(k==="left"?"←":"→"))out.lane=k}
  return out;
 }
 function create(){let distance=0,elapsed=0,average=0,alert=null,profile=null,surround=null,remaining=0,eta=null,queued=0;return {reset(carry=false){if(!carry){distance=0;elapsed=0;average=0}alert=null;surround=null;eta=null;remaining=0;queued=0},step(dt,metres){if(!Number.isFinite(dt)||dt<=0)return;elapsed+=dt;distance+=Math.max(0,Math.min(Number.isFinite(metres)?metres:0,200));average=distance/Math.max(1,elapsed)},update(o){alert=front(o.player,o.objects||[]);surround=surroundings(o.player,o.objects||[],o.signal,o.laneEnabled);profile=o.profile;remaining=Math.max(0,o.remaining||0);const nearby=(o.traffic||[]).filter(c=>!c.waiting&&c.dir===1&&c.s>=o.s&&c.s-o.s<=300);queued=nearby.filter(c=>c.speed<3).length;const cruise=Math.max(2,Math.min(o.limit/3.6,18)*profile.factor*.8),observed=elapsed>20?clamp(average,2,cruise*1.3):cruise,pace=Math.max(1.5,Math.min(cruise,observed*.65+cruise*.35));eta=o.done?0:Math.ceil(remaining/pace+(o.pickup?20:0)+queued*5);return this.snapshot()},snapshot(){return {distance,elapsed,average,alert,surround,profile,remaining,eta,queued}}}}

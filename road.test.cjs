@@ -24,3 +24,8 @@ assert(R.trafficControl(close,[{...stopEvent,kind:'speed',value:20}],.1).target<
 assert.equal(R.trafficControl(close,[{...stopEvent,dir:-1}],.1).cap,Infinity);
 let queue=[{...baseCar,s:50},{...baseCar,id:101,s:30}];for(let i=0;i<1800;i++){queue=R.trafficPlan(queue,null,500,1/30,()=>0,1,[],[{...stopEvent,kind:'signal',phase:'red'}]);assert(queue.every(c=>c.s<=77.001));assert(Math.abs(queue[0].s-queue[1].s)>=6.49)}
 console.log('PASS: mandatory stop dwell and restart, amber braking decision, red queue, yield and speed anticipation');
+
+const multilane=[{...baseCar,id:201,s:100,lane:1.8,speed:0,cruise:0},{...baseCar,id:202,s:94,lane:5.4,speed:12,cruise:14}];
+const separate=R.trafficPlan(multilane,null,500,.1,()=>0);assert(separate.find(c=>c.id===202).s>95);assert(separate.find(c=>c.id===201).s===100);
+let wide={s:30,offset:1.8,speed:15};for(let i=0;i<300;i++)wide=R.guidedMove(wide,{accel:0,steer:1,grip:1,brake:false},1/30,{length:1000,curvature:()=>0,halfWidth:7.2},{max:40,w:1.8});assert(wide.offset>5.4&&wide.offset+.9<=7.2);
+console.log('PASS: independent parallel lanes and four-lane steering envelope');
