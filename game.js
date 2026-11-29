@@ -186,9 +186,9 @@ function geoSnapshot(){const p=guided&&guidedState?guidedState:nearest(player.ro
 }
 function openGeoPreview(){
  if(loading)return;
- if(geoView){closeGeo();$("geoStatus").textContent="Cenário local · mapa disponível";return}
+ if(geoView)closeGeo();
  if(!window.RotaGeo){$("geoStatus").textContent="Motor cartográfico indisponível";return}
- const c=cfg||CORRIDORS[$("corridor").value]||CORRIDORS.serra;
+ const c=CORRIDORS[$("corridor").value]||cfg||CORRIDORS.serra;
  const wasGarage=$("garage").open; if(wasGarage)$("garage").close();
  geoActive=true;geoReady=false;keys.clear();$("geoSettings").hidden=false;$("geoToggle").textContent="Cenário local";$("geoStatus").textContent="Carregando mapa de exploração…";
  try{geoView=window.RotaGeo.create({host:$("geoWorld"),route:[],center:[c.a[1],c.a[0]],preview:true,status:t=>$("geoStatus").textContent=t,onReady:()=>{geoReady=true;$("world").style.visibility="hidden";$("geoWorld").classList.add("active","preview");$("geoStatus").textContent="Exploração 3D · sem rota de condução";},onFailure:t=>{closeGeo();$("geoStatus").textContent=t;if(wasGarage&&!$("garage").open)$("garage").showModal()}});
@@ -196,6 +196,7 @@ function openGeoPreview(){
  }catch(e){closeGeo();$("geoStatus").textContent=e.message;if(wasGarage&&!$("garage").open)$("garage").showModal()}
 }
 function openGeo(){
+ if(geoView?.snapshot().preview){closeGeo();return}
  if(!active||!player||!roadSource.startsWith("Geometria")){openGeoPreview();return}
  if(geoView){geoActive=!geoActive;geoView.show(geoActive);$("world").style.visibility=geoActive&&geoReady?"hidden":"visible";$("geoWorld").classList.toggle("active",geoActive&&geoReady);$("geoSettings").hidden=false;$("geoToggle").textContent=geoActive?"Cenário local":"Mapa 3D";focusDriving();return}
  if(!window.RotaGeo){note("Mapa 3D indisponível");return}
