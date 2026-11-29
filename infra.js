@@ -1,0 +1,67 @@
+/* ROTA BR 0.6 — OSM corridor scenery, bounded streaming and provenance. */
+(function(){
+"use strict";
+window.RotaInfra={create(ctx){
+const {B,scene,sample,nearest,toWorld,toGeo,mat,box,shadow,getPlayer,source,status}=ctx;
+let disposed=false,pending=false,elapsed=0,last=null,controller=null,meshes=[],seen=new Set(),chunks=new Map();
+const real=source.startsWith("Geometria"),v=(x=0,y=0,z=0)=>new B.Vector3(x,y,z);
+const palette=["#a6a395","#bdb4a1","#929b9e","#c0b7aa","#8e9b91"];
+const finite=(n,d)=>Number.isFinite(n)?n:d,tagNum=(s,d)=>finite(parseFloat(s),d);
+function add(m,bucket){bucket.push(m);m.receiveShadows=true;return m}
+function cube(name,w,h,l,p,material,bucket,yaw=0){let m=box(name,w,h,l,p,material);m.rotation.y=yaw;return add(m,bucket)}
+function ground(p){return sample(nearest(p).s).p.y}
+function polygon(e,bucket){
+ const geo=e.geometry;if(!geo||geo.length<4||geo.length>200)return;
+ const pts=geo.slice(0,-1).map(q=>toWorld(q.lat,q.lon));
+ if(pts.length<3||pts.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.z)))return;
+ // Avoid buildings intersecting the simulated road.
+ if(pts.some(p=>nearest(p).d<6))return;
+ let cx=pts.reduce((s,p)=>s+p.x,0)/pts.length,cz=pts.reduce((s,p)=>s+p.z,0)/pts.length,center=v(cx,0,cz);
+ if(nearest(center).d<9||nearest(center).d>450)return;
+ const height=Math.max(2.5,Math.min(100,tagNum(e.tags.height,tagNum(e.tags["building:levels"],2)*3.2)));
+ const base=ground(center)-.2,wall=mat("osm facade "+(e.id%palette.length),palette[e.id%palette.length]),roof=mat("osm roof","#555c59");
+ // Extruded footprint, including concave roof triangulation via ear clipping.
+ let area=0;for(let i=0;i<pts.length;i++){let a=pts[i],b=pts[(i+1)%pts.length];area+=a.x*b.z-b.x*a.z}if(area<0)pts.reverse();
+ const positions=[],indices=[],normals=[];for(const p of pts)positions.push(p.x,base,p.z,p.x,base+height,p.z);
+ for(let i=0;i<pts.length;i++){let j=(i+1)%pts.length;indices.push(i*2,j*2,i*2+1,j*2,j*2+1,i*2+1)}
+ const vd=new B.VertexData();vd.positions=positions;vd.indices=indices;B.VertexData.ComputeNormals(positions,indices,normals);vd.normals=normals;
+ let m=new B.Mesh("OSM building "+e.id,scene);vd.applyToMesh(m);m.material=wall;wall.backFaceCulling=false;add(m,bucket);
+ // Ear clipping in x/z plane, bounded to avoid malformed polygons.
+ const cross=(a,b,c)=>(b.x-a.x)*(c.z-a.z)-(b.z-a.z)*(c.x-a.x),inside=(p,a,b,c)=>cross(a,b,p)>=-1e-8&&cross(b,c,p)>=-1e-8&&cross(c,a,p)>=-1e-8;
+ let remaining=pts.map((_,i)=>i),tri=[],guard=0;
+ while(remaining.length>3&&guard++<pts.length*pts.length){let clipped=false;for(let j=0;j<remaining.length;j++){let a=remaining[(j+remaining.length-1)%remaining.length],b=remaining[j],c=remaining[(j+1)%remaining.length];if(cross(pts[a],pts[b],pts[c])<=1e-8)continue;if(remaining.some(i=>i!==a&&i!==b&&i!==c&&inside(pts[i],pts[a],pts[b],pts[c])))continue;tri.push(a,c,b);remaining.splice(j,1);clipped=true;break}if(!clipped)break}
+ if(remaining.length===3)tri.push(remaining[0],remaining[2],remaining[1]);
+ if(tri.length){let rp=pts.flatMap(p=>[p.x,base+height+.02,p.z]),rn=[];B.VertexData.ComputeNormals(rp,tri,rn);let data=new B.VertexData();data.positions=rp;data.indices=tri;data.normals=rn;let rm=new B.Mesh("OSM roof "+e.id,scene);data.applyToMesh(rm);rm.material=roof;roof.backFaceCulling=false;add(rm,bucket)}
+}
+function segment(a,b,width,height,material,bucket,name,offset=0){const dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz);if(l<.5||l>3000)return;let p=v((a.x+b.x)/2,(a.y+b.y)/2+offset,(a.z+b.z)/2);let m=cube(name,width,height,l,p,material,bucket,Math.atan2(dx,dz));m.rotation.x=-Math.atan2(b.y-a.y,l);return m}
+function linear(e,bucket){const t=e.tags||{},pts=(e.geometry||[]).map(q=>toWorld(q.lat,q.lon));if(pts.length<2)return;
+ const concrete=mat("OSM concrete","#939a98"),metal=mat("OSM rail","#737a7a",.6,.42),dark=mat("OSM tunnel","#353a3b"),ballast=mat("OSM ballast","#68635d");
+ for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],mid=a.add(b).scale(.5),p=nearest(mid);if(p.d>350)continue;a.y=ground(a);b.y=ground(b);const d=Math.hypot(b.x-a.x,b.z-a.z);if(d<.5)continue;const n=v((b.z-a.z)/d,0,-(b.x-a.x)/d);
+ if(t.railway&&!t.tunnel){if(p.d<5)continue;segment(a,b,3.2,.16,ballast,bucket,"rail bed",.08);for(let side of [-1,1])segment(a.add(n.scale(side*.72)),b.add(n.scale(side*.72)),.08,.12,metal,bucket,"rail",.22)}
+ if(t.bridge&&t.bridge!=="no"){const foot=t.highway==="footway"||t.highway==="pedestrian",onRoute=p.d<5&&!foot&&!t.railway,w=foot?2.4:tagNum(t.width,7.2),lift=onRoute?0:4.8;
+  if(!onRoute){a.y+=lift;b.y+=lift;segment(a,b,w,.42,concrete,bucket,"bridge deck",-.22)}
+  for(let side of [-1,1])segment(a.add(n.scale(side*w*.5)),b.add(n.scale(side*w*.5)),.16,.8,metal,bucket,"bridge parapet",.43);
+  if(!onRoute&&d>8){let h=lift-.35;cube("bridge pier",.9,h,.9,v(mid.x,ground(mid)+h/2,mid.z),concrete,bucket)}
+ }
+ if(t.tunnel&&t.tunnel!=="no"&&p.d<10){if(i===1||i===pts.length-1){const end=i===1?a:b;for(let side of [-1,1])cube("tunnel portal wall",1,5,1.5,end.add(n.scale(side*4.4)).add(v(0,2.5,0)),concrete,bucket,Math.atan2(b.x-a.x,b.z-a.z));cube("tunnel lintel",9.8,1,1.5,end.add(v(0,5.5,0)),dark,bucket,Math.atan2(b.x-a.x,b.z-a.z))}}
+ }
+}
+function point(e,bucket){let t=e.tags||{},p=toWorld(e.lat,e.lon),q=nearest(p);if(q.d<6||q.d>350)return;p.y=ground(p);
+ const white=mat("service canopy","#dbded7"),blue=mat("service accent","#427a99"),concrete=mat("OSM concrete","#939a98");
+ if(t.amenity==="fuel"||t.amenity==="charging_station"){cube("service canopy",9,.35,6,p.add(v(0,3.6,0)),white,bucket);for(let x of [-3,3]){cube("canopy column",.25,3.5,.25,p.add(v(x,1.75,0)),concrete,bucket);cube("pump",.65,1.35,.6,p.add(v(x,.68,1.3)),blue,bucket)}}
+ else if(t.barrier==="toll_booth"){cube("toll booth",2.2,2.6,2.4,p.add(v(0,1.3,0)),white,bucket)}
+}
+function clean(){for(const b of chunks.values())for(const m of b.meshes)m.dispose();chunks.clear();seen.clear();meshes=[]}
+async function refresh(force=false){
+ if(disposed||pending||!real){if(!real)status("Infraestrutura: cenário didático offline");return}let car=getPlayer();if(!car)return;let p=car.root.position;if(!force&&last&&B.Vector3.Distance(last,p)<650)return;
+ pending=true;last=p.clone();let [lat,lon]=toGeo(p),key=Math.round(lat*1000)+":"+Math.round(lon*1000),q="[out:json][timeout:8];(way(around:550,"+lat+","+lon+")[building];way(around:550,"+lat+","+lon+")[bridge];way(around:550,"+lat+","+lon+")[tunnel];way(around:550,"+lat+","+lon+")[railway];node(around:550,"+lat+","+lon+")[amenity~\"^(fuel|charging_station)$\"];node(around:550,"+lat+","+lon+")[barrier=toll_booth];);out geom 180;";
+ status("Infraestrutura: consultando OSM…");controller=new AbortController();let timer=setTimeout(()=>controller.abort(),10000);
+ try{let res=await fetch("https://overpass-api.de/api/interpreter",{method:"POST",body:new URLSearchParams({data:q}),signal:controller.signal});if(!res.ok)throw Error("HTTP "+res.status);let data=await res.json();if(disposed)return;let bucket=[],ids=[];
+ for(const e of (data.elements||[]).slice(0,180)){let id=e.type+":"+e.id;if(seen.has(id))continue;try{const t=e.tags||{};if(e.type==="node")point(e,bucket);else if(t.building)polygon(e,bucket);else linear(e,bucket);seen.add(id);ids.push(id)}catch(err){console.warn("OSM geometry skipped",id,err.message)}}
+ chunks.set(key,{meshes:bucket,ids});while(chunks.size>3){const old=chunks.keys().next().value,b=chunks.get(old);for(const m of b.meshes)m.dispose();for(const id of b.ids)seen.delete(id);chunks.delete(old)}
+ status("OSM: "+seen.size+" elementos consultados · alturas estimadas");
+ }catch(e){if(!disposed)status("Infraestrutura OSM indisponível · cenário básico ativo")}finally{clearTimeout(timer);pending=false}
+}
+return {refresh,tick(dt){elapsed+=dt;if(elapsed>12){elapsed=0;refresh()}},dispose(){disposed=true;controller?.abort();clean()}}
+}};
+})();
