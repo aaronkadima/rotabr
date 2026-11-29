@@ -19,6 +19,8 @@ const { chromium } = require('playwright');
   for(const c of state.traffic){if(c.scale.some(x=>Math.abs(x-1)>1e-6)||c.position.some(x=>!Number.isFinite(x)))throw Error('Invalid AI transform: '+c.id)}
   for(const d of [-1,1]){const lane=state.traffic.filter(c=>c.dir===d&&!c.waiting).sort((a,b)=>a.s-b.s);for(let i=1;i<lane.length;i++)if(lane[i].s-lane[i-1].s<(lane[i].l+lane[i-1].l)/2-.01)throw Error('Traffic overlap')}
   console.log('PASS: assisted progress, lane bounds, AI transforms and spacing',JSON.stringify(state.player));
+  if(state.rules.length<5||!Number.isFinite(state.bank)||Math.abs(state.bank)>.05001)throw Error('Training rules or road banking missing');
+  if(!await page.locator('#roadLesson').textContent()||!await page.locator('#limitSource').textContent())throw Error('Driving instruction HUD missing');
   await page.screenshot({path:'rotabr-smoke.png'});
   if(errors.length)throw Error(errors.join('; '));
   console.log('PASS: local engine, mission start, rendered frame, acceleration');
