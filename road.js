@@ -118,14 +118,36 @@ function trafficPlan(cars,player,length,dt,curvature,grip=1,barriers=[],events=[
  }
  return updates
 }
+const BRANCH={commit:1150,end:1450,destination:1432,offset:9,spread:24};
+function branchCenter(s){const t=clamp((s-BRANCH.commit)/200,0,1);return BRANCH.offset+BRANCH.spread*t*t*(3-2*t)}
+function branchHeading(s){const t=clamp((s-BRANCH.commit)/200,0,1);return Math.atan(BRANCH.spread*6*t*(1-t)/200)}
+function rampDrive(state,next,control,vehicle){
+ const margin=vehicle.w/2+.12,mainMax=7.2-margin,auxMax=10.8-margin;
+ let s=next.s,offset=next.offset,speed=next.speed,branch=!!state.branch;
+ if(branch){
+  const old=branchCenter(state.s),newS=clamp(s,BRANCH.commit,BRANCH.end),center=branchCenter(newS);
+  const local=clamp(offset-old,-1.8+margin,1.8-margin);
+  return {s:newS,offset:center+local,speed:newS===BRANCH.end||s<BRANCH.commit?0:speed,branch:true};
+ }
+ const inAux=at=>at>=RAMPS.entryStart&&at<=RAMPS.entryEnd||at>=RAMPS.exitStart&&at<=RAMPS.exitEnd;
+ if(state.s<BRANCH.commit&&s>=BRANCH.commit&&state.s>=RAMPS.exitStart&&offset>=7.2+margin){
+  return {s,offset:branchCenter(s)+clamp(offset-BRANCH.offset,-1.8+margin,1.8-margin),speed,branch:true};
+ }
+ const leaving=inAux(state.s)&&!inAux(s);
+ if(leaving&&state.offset>mainMax){const boundary=state.s<RAMPS.entryEnd?RAMPS.entryEnd:state.s<BRANCH.commit?BRANCH.commit:RAMPS.exitStart;
+  if(s>state.s&&state.s<boundary)return {s:boundary-.05,offset:clamp(offset,-7.2+margin,auxMax),speed:0,branch:false};
+  if(s<state.s)return {s:state.s,offset:clamp(offset,-7.2+margin,auxMax),speed:0,branch:false};
+ }
+ return {s,offset:clamp(offset,-7.2+margin,inAux(s)?auxMax:mainMax),speed,branch:false};
+}
 function guidedMove(state,control,dt,geometry,vehicle){
  const {s,offset,speed}=state,curve=geometry.curvature(s),grip=control.grip,cap=control.autoBrake?Math.min(vehicle.max,...[0,8,18,32].map(d=>laneLimit(geometry.curvature(clamp(s+Math.sign(speed||1)*d,0,geometry.length)),grip))):vehicle.max;
  let nv=clamp(speed+control.accel*dt,-5,cap);if(control.brake&&Math.abs(nv)<.18)nv=0;
  const lateral=clamp(control.steer,-1,1)*Math.min(3.2,Math.abs(nv)*.18);
- const halfWidth=geometry.halfWidth||3.6;let nextOffset=clamp(offset+lateral*dt,-halfWidth+vehicle.w/2+.12,halfWidth-vehicle.w/2-.12);
+ const halfWidth=geometry.halfWidth||3.6;let nextOffset=geometry.ramps?offset+lateral*dt:clamp(offset+lateral*dt,-halfWidth+vehicle.w/2+.12,halfWidth-vehicle.w/2-.12);
  let ns=clamp(s+nv*dt/(Math.max(.55,1-curve*nextOffset)),0,geometry.length);
  if(ns===0||ns===geometry.length)nv=0;
- return {s:ns,offset:nextOffset,speed:nv}
+ const next={s:ns,offset:nextOffset,speed:nv};return geometry.ramps?rampDrive(state,next,control,vehicle):next
 }
-const api={RAMPS,smooth,wrapAngle,laneLimit,safeGap,trafficControl,laneChangePlan,trafficPlan,guidedMove};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaRoad=api;
+const api={RAMPS,BRANCH,branchCenter,branchHeading,rampDrive,smooth,wrapAngle,laneLimit,safeGap,trafficControl,laneChangePlan,trafficPlan,guidedMove};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaRoad=api;
 })(typeof window!=="undefined"?window:globalThis);
