@@ -166,3 +166,7 @@ Missão offline reta com duas faixas por sentido e faixa auxiliar positiva de 3,
 ## DEV 0.37 — ramificação dirigível experimental
 
 No cenário offline Acessos rodoviários, A/D (ou setas de toque) agora permitem acessar as faixas auxiliares. Na saída, após entrar na faixa da direita, cruzar o marco de 1150 m seleciona um ramal contínuo com destino alternativo em 1432 m, limite físico em 1450 m e separação lateral progressiva de 24 m. Permanecer nas faixas principais conserva o destino original. O modo guiado é obrigatório; o destino e a distância restante são recalculados pelo marco longitudinal, não pelo comprimento exato da curva, e a navegação textual acompanha a escolha. Não é roteamento em grafo de ruas reais nem seleção de múltiplos ramais; tráfego autônomo de saída ainda desaparece antes do ramal. Testes puros e Chromium adicionados. PROD 0.7 preservada.
+
+## DEV 0.38 — rede rodoviária offline
+
+Circuito estendido a 2,2 km com dois ramais dirigíveis (A e B) e três terminais. Grafo orientado de bifurcações, busca Dijkstra, distância restante dos ramais integrada numericamente ao longo da curva, escolha pelo botão Rotas e indicação GPS. Ao perder uma saída, recalcula o destino alcançável mais próximo; ao entrar em ramal diferente, seleciona o terminal daquele ramal. Ramais são unidirecionais e terminais, sem retorno/reconexão; não é uma rede real nem roteamento com congestionamento por aresta. Tráfego autônomo permanece na pista principal e no primeiro acesso experimental. Testes de grafo e seleção adicionados; PROD preservada.
