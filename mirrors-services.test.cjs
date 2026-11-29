@@ -1,0 +1,10 @@
+const assert=require('node:assert/strict'),M=require('./mirrors.js'),S=require('./services.js');
+const player={x:1.8,z:100,yaw:0,w:1.8},road=Array.from({length:45},(_,i)=>({x:0,z:i*2.5,nx:1,nz:0}));
+const cars=[{id:1,x:-1.8,z:94,yaw:0,w:1.8,l:4,h:1.5,color:'#bbbbbb'},{id:2,x:1.8,z:60,yaw:0,w:1.8,l:4,h:1.5},{id:3,x:1.8,z:120,yaw:0,w:1.8,l:4,h:1.5}];
+const center=M.view(player,road,cars),left=M.view(player,road,cars,'left'),right=M.view(player,road,cars,'right');
+assert.equal(center.cars.length,2);assert.equal(center.nearest,6);assert(left.blind);assert(!right.blind);assert(center.lines.every(x=>x.length>1));assert(M.markup(center).includes('polyline'));
+const far=center.cars.find(x=>x.id===2),near=center.cars.find(x=>x.id===1);assert(near.w>far.w);assert(!center.cars.some(c=>c.id===3));
+const turn=M.view({x:0,z:0,yaw:Math.PI/2,w:1.8},[],[{id:1,x:-10,z:0,yaw:Math.PI/2,w:1.8,l:4,h:1.5}]);assert.equal(turn.nearest,10);
+const s=S.create(1200,true),t=s.events.find(e=>e.kind==='toll'),w=s.events.find(e=>e.kind==='weigh');
+assert.equal(s.interact(t.s,15,{m:1200,l:4},false).ok,false);assert.equal(s.interact(t.s,0,{m:1200,l:4},false).amount,8);assert.equal(s.interact(t.s,0,{m:1200,l:4},false),null);assert(s.interact(w.s,0,{m:11000,l:9},true).message.includes('14500'));
+const real=S.create(1200,false);real.add({id:'osm1',kind:'toll',s:100,simulated:false});assert.equal(real.interact(100,0,{m:1200,l:4},false),null);assert.equal(real.snapshot().length,0);console.log('PASS: metric mirror projection, blind zones, toll and weigh interactions');
