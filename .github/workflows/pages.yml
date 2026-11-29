@@ -22,7 +22,7 @@ jobs:
       - name: Checkout development
         uses: actions/checkout@v4
         with:
-          ref: develop
+          ref: 8c1a18451bdd074b9e4047fa58fb7d52ff546e6e
           path: development
       - uses: actions/setup-node@v4
         with:
@@ -38,7 +38,7 @@ jobs:
         run: |
           mkdir -p site/dev
           cp production/{index.html,style.css,game.js,infra.js,road.js} site/
-          cp development/{index.html,style.css,game.js,infra.js,road.js,rules.js,context.js,geomap.js,routing.js,life.js,clearance.js,transit.js,cockpit.js,mirrors.js,services.js,vehicle-ui.js,visuals.js,marine.js,custom-route.js,atlas.js,mobile-ui.js,career.js} site/dev/
+          cp development/{index.html,style.css,game.js,infra.js,road.js,rules.js,context.js,geomap.js,routing.js,life.js,clearance.js,transit.js,cockpit.js,mirrors.js,services.js,vehicle-ui.js,visuals.js,marine.js,custom-route.js,atlas.js,mobile-ui.js,career.js,explore.js} site/dev/
           touch site/.nojekyll
       - name: Restore validated geographic route cache
         uses: actions/cache@v4
@@ -101,6 +101,8 @@ jobs:
           node development/mobile-ui.test.cjs
           node --check site/dev/career.js
           node development/career.test.cjs
+          node --check site/dev/explore.js
+          node development/explore.test.cjs
           node development/rules.test.cjs
       - name: Stamp exact build and version local browser assets
         run: |
@@ -142,6 +144,7 @@ jobs:
             development/rotabr-mobile-portrait.png
             development/rotabr-mobile-landscape.png
             development/rotabr-career-smoke.png
+            development/rotabr-explore-smoke.png
           if-no-files-found: ignore
   deploy:
     if: github.ref == 'refs/heads/main'
