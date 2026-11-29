@@ -1,7 +1,7 @@
 name: ROTA BR | DEV + PROD
 on:
   push:
-    branches: [main, develop]
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -45,6 +45,7 @@ jobs:
         with:
           path: site
   deploy:
+    if: github.ref == 'refs/heads/main'
     needs: validate-and-build
     runs-on: ubuntu-latest
     environment:
