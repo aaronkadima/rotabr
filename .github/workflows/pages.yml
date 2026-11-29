@@ -22,7 +22,7 @@ jobs:
       - name: Checkout development
         uses: actions/checkout@v4
         with:
-          ref: fd9ed4730da5d235fab6083923ca19245dd6b07e
+          ref: 6eb81ce28e240ec36e645d5ea1e87a2895bb1dfc
           path: development
       - uses: actions/setup-node@v4
         with:
