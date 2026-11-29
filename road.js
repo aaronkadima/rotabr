@@ -120,22 +120,24 @@ function trafficPlan(cars,player,length,dt,curvature,grip=1,barriers=[],events=[
 }
 const BRANCH={id:'A',name:'Terminal A',start:800,commit:1150,end:1450,destination:1432,offset:9,spread:24};
 const BRANCHES=[BRANCH,{id:'B',name:'Terminal B',start:1480,commit:1650,end:1950,destination:1932,offset:9,spread:24}];
-const NETWORK_END=2182;
+const NETWORK_END=2182,RETURN={from:1950,join:2100,end:2160};
 function branchSpec(id){return BRANCHES.find(b=>b.id===id)||BRANCH}
-function branchCenter(s,id){const b=branchSpec(id),t=clamp((s-b.commit)/200,0,1);return b.offset+b.spread*t*t*(3-2*t)}
-function branchHeading(s,id){const b=branchSpec(id),t=clamp((s-b.commit)/200,0,1);return Math.atan(b.spread*6*t*(1-t)/200)}
+function branchCenter(s,id){const b=branchSpec(id),t=clamp((s-b.commit)/200,0,1),r=id==='B'?clamp((s-RETURN.from)/(RETURN.join-RETURN.from),0,1):0;return b.offset+b.spread*(t*t*(3-2*t)-r*r*(3-2*r))}
+function branchHeading(s,id){const b=branchSpec(id),t=clamp((s-b.commit)/200,0,1);const r=id==='B'?clamp((s-RETURN.from)/(RETURN.join-RETURN.from),0,1):0;return Math.atan(b.spread*(6*t*(1-t)/200-6*r*(1-r)/(RETURN.join-RETURN.from)))}
 function branchDistance(from,to,id){let a=Math.min(from,to),b=Math.max(from,to),n=Math.max(1,Math.ceil((b-a)/2)),sum=0;for(let i=1;i<=n;i++){let s=a+(b-a)*i/n,p=a+(b-a)*(i-1)/n;sum+=Math.hypot(s-p,branchCenter(s,id)-branchCenter(p,id))}return sum}
 function shortestPath(edges,start,end){const dist=new Map([[start,0]]),prev=new Map(),pending=new Set([start]);while(pending.size){const n=[...pending].sort((a,b)=>dist.get(a)-dist.get(b))[0];pending.delete(n);if(n===end){const path=[n];while(prev.has(path[0]))path.unshift(prev.get(path[0]));return {distance:dist.get(n),path}}for(const e of edges){if(e.from!==n||!Number.isFinite(e.weight)||e.weight<0)continue;const d=dist.get(n)+e.weight;if(d<(dist.get(e.to)??Infinity)){dist.set(e.to,d);prev.set(e.to,n);pending.add(e.to)}}}return null}
 function networkPlans(p){const s=p.s,edges=[],targets=[];if(p.branch){const b=branchSpec(p.branchId);edges.push({from:'here',to:b.id,weight:branchDistance(s,b.destination,b.id)});targets.push({id:b.id,name:b.name,destination:b.destination})}else{let prev='here',at=s;for(const b of BRANCHES){if(s>=b.commit)continue;const fork='fork'+b.id;edges.push({from:prev,to:fork,weight:b.commit-at},{from:fork,to:b.id,weight:branchDistance(b.commit,b.destination,b.id)});targets.push({id:b.id,name:b.name,destination:b.destination,commit:b.commit});prev=fork;at=b.commit}edges.push({from:prev,to:'main',weight:Math.abs(NETWORK_END-at)});targets.push({id:'main',name:'Terminal principal',destination:NETWORK_END})}return targets.map(t=>({...t,...shortestPath(edges,'here',t.id)}))}
-function networkPlan(p,target='main'){const plans=networkPlans(p);return plans.find(x=>x.id===target)||plans.slice().sort((a,b)=>a.distance-b.distance)[0]}
+function networkPlan(p,target='main',options){if(options?.reconnect){const plans=connectedPlans(p,options);return plans.find(x=>x.id===target)||plans.slice().sort((a,b)=>a.distance-b.distance)[0]}const plans=networkPlans(p);return plans.find(x=>x.id===target)||plans.slice().sort((a,b)=>a.distance-b.distance)[0]}
+function connectedPlans(p,options={}){const s=p.s,edges=[],targets=[],mainSpeed=Math.max(3,options.mainSpeed||18),branchSpeed=Math.max(3,options.branchSpeed||14);const add=(from,to,distance,speed)=>edges.push({from,to,distance,weight:distance/speed});const addTarget=(id,name,destination)=>targets.push({id,name,destination});if(p.branch){const b=branchSpec(p.branchId);if(b.id==='A'||s<=b.destination){add('here',b.id,branchDistance(s,b.destination,b.id),branchSpeed);addTarget(b.id,b.name,b.destination)}if(b.id==='B'){add('here','returnB',branchDistance(s,Math.max(s,RETURN.join),'B')+Math.max(0,RETURN.end-Math.max(s,RETURN.join)),branchSpeed);add('returnB','main',NETWORK_END-RETURN.end,mainSpeed);addTarget('main','Terminal principal',NETWORK_END)}}else{let prev='here',at=s;for(const b of BRANCHES){if(s>=b.commit)continue;const fork='fork'+b.id;add(prev,fork,b.commit-at,mainSpeed);add(fork,b.id,branchDistance(b.commit,b.destination,b.id),branchSpeed);addTarget(b.id,b.name,b.destination);if(b.id==='B'){add(fork,'returnB',branchDistance(b.commit,RETURN.join,'B')+RETURN.end-RETURN.join,branchSpeed)}prev=fork;at=b.commit}add(prev,'main',Math.abs(NETWORK_END-at),mainSpeed);if(s<BRANCHES[1].commit)add('returnB','main',NETWORK_END-RETURN.end,mainSpeed);addTarget('main','Terminal principal',NETWORK_END)}return targets.map(t=>{const route=shortestPath(edges,'here',t.id),distance=route.path.slice(1).reduce((sum,n,i)=>sum+edges.find(e=>e.from===route.path[i]&&e.to===n).distance,0);return {...t,path:route.path,distance,eta:route.distance,viaReturn:route.path.includes('returnB')}})}
 function auxiliaryAt(s){return s>=RAMPS.entryStart&&s<=RAMPS.entryEnd||BRANCHES.some(b=>s>=b.start&&s<=b.commit)}
-function rampDrive(state,next,control,vehicle){
+function rampDrive(state,next,control,vehicle,reconnect=false){
  const margin=vehicle.w/2+.12,mainMax=7.2-margin,auxMax=10.8-margin;
  let s=next.s,offset=next.offset,speed=next.speed,branch=!!state.branch;
  if(branch){
-  const b=branchSpec(state.branchId),old=branchCenter(state.s,b.id),newS=clamp(s,b.commit,b.end),center=branchCenter(newS,b.id);
+  const b=branchSpec(state.branchId),returns=reconnect&&b.id==='B',end=returns?RETURN.end-.05:b.end,old=branchCenter(state.s,b.id),newS=clamp(s,b.commit,end),center=branchCenter(newS,b.id);
+  if(returns&&newS>=RETURN.join){const o=clamp(offset+(center-old),-7.2+margin,auxMax);if(o<=mainMax)return {s:newS,offset:o,speed,branch:false};return {s:newS,offset:Math.max(mainMax+.001,o),speed:newS>=end||s<b.commit?0:speed,branch:true,branchId:'B'}}
   const local=clamp(offset-old,-1.8+margin,1.8-margin);
-  return {s:newS,offset:center+local,speed:newS===b.end||s<b.commit?0:speed,branch:true,branchId:b.id};
+  return {s:newS,offset:center+local,speed:newS===end||s<b.commit?0:speed,branch:true,branchId:b.id};
  }
  const inAux=auxiliaryAt;
  const choice=BRANCHES.find(b=>state.s<b.commit&&s>=b.commit&&state.s>=b.start&&offset>=7.2+margin);
@@ -154,7 +156,7 @@ function guidedMove(state,control,dt,geometry,vehicle){
  const halfWidth=geometry.halfWidth||3.6;let nextOffset=geometry.ramps?offset+lateral*dt:clamp(offset+lateral*dt,-halfWidth+vehicle.w/2+.12,halfWidth-vehicle.w/2-.12);
  let ns=clamp(s+nv*dt/(Math.max(.55,1-curve*nextOffset)),0,geometry.length);
  if(ns===0||ns===geometry.length)nv=0;
- const next={s:ns,offset:nextOffset,speed:nv};return geometry.ramps?rampDrive(state,next,control,vehicle):next
+ const next={s:ns,offset:nextOffset,speed:nv};return geometry.ramps?rampDrive(state,next,control,vehicle,!!geometry.reconnect):next
 }
-const api={RAMPS,BRANCH,BRANCHES,NETWORK_END,branchCenter,branchHeading,branchDistance,branchSpec,shortestPath,networkPlans,networkPlan,auxiliaryAt,rampDrive,smooth,wrapAngle,laneLimit,safeGap,trafficControl,laneChangePlan,trafficPlan,guidedMove};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaRoad=api;
+const api={RAMPS,BRANCH,BRANCHES,NETWORK_END,RETURN,connectedPlans,branchCenter,branchHeading,branchDistance,branchSpec,shortestPath,networkPlans,networkPlan,auxiliaryAt,rampDrive,smooth,wrapAngle,laneLimit,safeGap,trafficControl,laneChangePlan,trafficPlan,guidedMove};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaRoad=api;
 })(typeof window!=="undefined"?window:globalThis);

@@ -170,3 +170,7 @@ No cenário offline Acessos rodoviários, A/D (ou setas de toque) agora permitem
 ## DEV 0.38 — rede rodoviária offline
 
 Circuito estendido a 2,2 km com dois ramais dirigíveis (A e B) e três terminais. Grafo orientado de bifurcações, busca Dijkstra, distância restante dos ramais integrada numericamente ao longo da curva, escolha pelo botão Rotas e indicação GPS. Ao perder uma saída, recalcula o destino alcançável mais próximo; ao entrar em ramal diferente, seleciona o terminal daquele ramal. Ramais são unidirecionais e terminais, sem retorno/reconexão; não é uma rede real nem roteamento com congestionamento por aresta. Tráfego autônomo permanece na pista principal e no primeiro acesso experimental. Testes de grafo e seleção adicionados; PROD preservada.
+
+## DEV 0.39 — retorno e desvio ponderado
+
+O ramal B retorna à rodovia: curva de aproximação de 1950 a 2100 m, faixa auxiliar até 2160 m, reincorporação manual à esquerda no modo guiado. O grafo passa a oferecer dois caminhos ao terminal principal; Dijkstra pondera tempo pelo índice de velocidade dos veículos da pista principal e velocidade de referência no ramal. A navegação e distância restante seguem o percurso escolhido, sem teletransporte do jogador. A colisão guiada existente continua ativa. O ramal A ainda termina em seu terminal; a circulação autônoma no retorno, circuito fechado completo e rotas reais permanecem etapas futuras. Testes de escolha por congestionamento e retorno adicionados; PROD preservada.
