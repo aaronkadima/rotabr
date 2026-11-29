@@ -15,3 +15,7 @@ Em Settings → Pages → Build and deployment, selecione **GitHub Actions**. Em
 ## Limites da versão 0.3
 
 Rotas horizontais reais via OSRM quando disponível; circuito offline explicitamente fictício. Não há altimetria real, rede rodoviária integral ou modelos de carros escaneados. O cenário plano e o tráfego são procedurais. Clima atualizado a cada 15 minutos de simulação ativa. Física de corpo rígido Havok com modelo de tração/frenagem simplificado, não suspensão multibody. As multas e limites são didáticos. Serviço público de tiles/roteamento/meteorologia deve ser substituído por infraestrutura adequada antes de uso comercial ou grande volume. A execução gráfica e os serviços externos precisam de validação em navegador após deploy.
+
+## DEV 0.4
+
+Perfil longitudinal aproximado via Open-Meteo Elevation/Copernicus DEM (90 m), amostragem a cerca de 100 m, interpolação, suavização e limite de inclinação de 12%. Não é levantamento do pavimento; pontes e túneis podem divergir do DEM, e a missão Rio–Niterói permanece esquemática. A malha física segue a geometria longitudinal; laterais procedurais. Inclinação afeta tração/frenagem no modelo simplificado; não é suspensão física independente. Índice espacial de segmentos e fusão de marcações reduzem trabalho de CPU e chamadas gráficas. Copernicus DEM via https://open-meteo.com/en/docs/elevation-api. O perfil plano é identificado quando o serviço falha. PROD permanece 0.3 até validação funcional da DEV.
