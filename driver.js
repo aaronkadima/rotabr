@@ -23,9 +23,31 @@ function front(p,objects){
  }
  const rank={critical:0,warning:1,info:2};return results.sort((a,b)=>rank[a.level]-rank[b.level]||a.gap-b.gap)[0]||null;
 }
-function create(){let distance=0,elapsed=0,average=0,alert=null,profile=null,remaining=0,eta=null,queued=0;return {reset(carry=false){if(!carry){distance=0;elapsed=0;average=0}alert=null;eta=null;remaining=0;queued=0},step(dt,metres){if(!Number.isFinite(dt)||dt<=0)return;elapsed+=dt;distance+=Math.max(0,Math.min(Number.isFinite(metres)?metres:0,200));average=distance/Math.max(1,elapsed)},update(o){alert=front(o.player,o.objects||[]);profile=o.profile;remaining=Math.max(0,o.remaining||0);const nearby=(o.traffic||[]).filter(c=>!c.waiting&&c.dir===1&&c.s>=o.s&&c.s-o.s<=300);queued=nearby.filter(c=>c.speed<3).length;const cruise=Math.max(2,Math.min(o.limit/3.6,18)*profile.factor*.8),observed=elapsed>20?clamp(average,2,cruise*1.3):cruise,pace=Math.max(1.5,Math.min(cruise,observed*.65+cruise*.35));eta=o.done?0:Math.ceil(remaining/pace+(o.pickup?20:0)+queued*5);return this.snapshot()},snapshot(){return {distance,elapsed,average,alert,profile,remaining,eta,queued}}}}
+// Relative proximity in vehicle axes; on guided routes use signed arc coordinates.
+function surroundings(p,objects=[],signal="",laneEnabled=true){
+ const out={left:null,right:null,rear:null,lane:null};if(!p||![p.x,p.z,p.yaw,p.w,p.l,p.speed].every(Number.isFinite))return out;
+ const fx=Math.sin(p.yaw),fz=Math.cos(p.yaw),rank={critical:0,warning:1,info:2};
+ function choose(k,v){const prev=out[k];if(!prev||rank[v.level]<rank[prev.level]||rank[v.level]===rank[prev.level]&&v.gap<prev.gap)out[k]=v}
+ for(const o of objects){
+  if(o.waiting||![o.x,o.z].every(Number.isFinite))continue;
+  const dx=o.x-p.x,dz=o.z-p.z,delta=(o.yaw??p.yaw)-p.yaw;
+  let along=dx*fx+dz*fz,lat=dx*fz-dz*fx,halfL=(Math.abs(Math.cos(delta))*(o.l||1)+Math.abs(Math.sin(delta))*(o.w||.6))/2,halfW=(Math.abs(Math.sin(delta))*(o.l||1)+Math.abs(Math.cos(delta))*(o.w||.6))/2,vel=(o.speed||0)*Math.cos(delta);
+  if(p.road&&o.road&&[p.road.s,p.road.offset,o.road.s,o.road.offset].every(Number.isFinite)){along=o.road.s-p.road.s;lat=o.road.offset-p.road.offset;halfL=(o.l||1)/2;halfW=(o.w||.6)/2;vel=(o.speed||0)*(o.road.dir===-1?-1:1)}
+  const sideGap=Math.max(0,Math.abs(lat)-p.w/2-halfW),longGap=Math.max(0,Math.abs(along)-p.l/2-halfL),kind=o.kind||"Veículo";
+  if(Math.abs(lat)>.5&&Math.abs(lat)<=6&&sideGap<=3&&along>=-12-p.l/2-halfL&&along<=3+p.l/2+halfL){
+   const k=lat<0?"left":"right",turn=signal===(k==="left"?"←":"→");choose(k,{kind,gap:Math.hypot(sideGap,longGap),level:turn||sideGap<.25&&longGap<.5?"critical":"warning"});
+  }
+  if(along<0&&along>=-65&&Math.abs(lat)<=p.w/2+halfW+.25&&vel>=0){
+   const closing=vel-p.speed,ttc=closing>.1?longGap/closing:null,critical=longGap<=2||ttc!==null&&ttc<=2.5,warning=longGap<=6||ttc!==null&&ttc<=5;
+   choose("rear",{kind,gap:longGap,ttc,level:critical?"critical":warning?"warning":"info"});
+  }
+ }
+ if(laneEnabled&&p.road&&Number.isFinite(p.road.offset)&&p.speed>=5){const shift=p.road.offset-1.8,k=shift<0?"left":"right";if(Math.abs(shift)+p.w/2>=1.8&&signal!==(k==="left"?"←":"→"))out.lane=k}
+ return out;
+}
+function create(){let distance=0,elapsed=0,average=0,alert=null,profile=null,surround=null,remaining=0,eta=null,queued=0;return {reset(carry=false){if(!carry){distance=0;elapsed=0;average=0}alert=null;surround=null;eta=null;remaining=0;queued=0},step(dt,metres){if(!Number.isFinite(dt)||dt<=0)return;elapsed+=dt;distance+=Math.max(0,Math.min(Number.isFinite(metres)?metres:0,200));average=distance/Math.max(1,elapsed)},update(o){alert=front(o.player,o.objects||[]);surround=surroundings(o.player,o.objects||[],o.signal,o.laneEnabled);profile=o.profile;remaining=Math.max(0,o.remaining||0);const nearby=(o.traffic||[]).filter(c=>!c.waiting&&c.dir===1&&c.s>=o.s&&c.s-o.s<=300);queued=nearby.filter(c=>c.speed<3).length;const cruise=Math.max(2,Math.min(o.limit/3.6,18)*profile.factor*.8),observed=elapsed>20?clamp(average,2,cruise*1.3):cruise,pace=Math.max(1.5,Math.min(cruise,observed*.65+cruise*.35));eta=o.done?0:Math.ceil(remaining/pace+(o.pickup?20:0)+queued*5);return this.snapshot()},snapshot(){return {distance,elapsed,average,alert,surround,profile,remaining,eta,queued}}}}
 function duration(s){if(!Number.isFinite(s))return "—";s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return (h?h+"h ":"")+m+"min"+(s<60?" "+s%60+"s":"")}
 function arrival(seconds,date=new Date()){if(!Number.isFinite(seconds))return "—";const end=new Date(date.getTime()+seconds*1000);return arrivalFormat.format(end)}
 async function alternatives(c,R,request){const p=[c.a,c.b].map(x=>[x[1],x[0]].join(",")).join(";"),suffix="/route/v1/driving/"+p+"?overview=full&geometries=geojson&steps=true&alternatives=true";let error,last=[];for(const host of ["https://routing.openstreetmap.de/routed-car","https://router.project-osrm.org"]){try{const data=await request(host+suffix),routes=[];for(const r of (data.routes||[]).slice(0,4)){try{const normalized=R.fromOSRM({routes:[r]},c,host);if(root.RotaCustom&&root.RotaCustom.meters(normalized.coords[0],c.a)>100)continue;if(!Number.isFinite(r.duration)||r.duration<=0)continue;const key=normalized.coords.map(p=>p.map(x=>x.toFixed(5)).join(",")).join(";");if(routes.some(x=>x.key===key))continue;routes.push({...normalized,duration:r.duration,key})}catch{}}if(routes.length>1)return routes;if(routes.length)last=routes}catch(e){error=e}}if(last.length)return last;throw Error(error?.message||"Nenhuma rota válida disponível.")}
-const api={trafficProfile,cruiseFactor,clock,front,create,duration,arrival,alternatives};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaDriver=api;
+const api={trafficProfile,cruiseFactor,clock,front,surroundings,create,duration,arrival,alternatives};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaDriver=api;
 })(typeof window!=="undefined"?window:globalThis);

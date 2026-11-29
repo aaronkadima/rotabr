@@ -83,10 +83,17 @@ body.economy #rain{animation-duration:.65s}body.economy #digitalDash{box-shadow:
 /* 0.29.1: reserve an actual grid row for forward radar, never clip it in the speed column. */
 :root{--dash-height:clamp(146px,calc(19vh + 24px),206px)}
 #digitalDash{grid-template-rows:26px minmax(0,1fr)}
-#digitalDash>#dashAlert{grid-column:1/-1;grid-row:1;display:flex;align-items:center;justify-content:center;min-width:0;min-height:26px;height:26px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.15;font-size:12px;font-weight:750;letter-spacing:.15px;margin:0;padding:3px 8px;border:0;border-bottom:1px solid #405665;border-radius:0;color:#badfca;background:#17342d}
-#digitalDash>#dashAlert[data-level="info"]{color:#e2f3ff;background:#254456}
-#digitalDash>#dashAlert[data-level="warning"]{color:#281d09;background:#f4c36a;border-color:#ffdb93}
-#digitalDash>#dashAlert[data-level="critical"]{color:#fff;background:#b83130;border-color:#ff9691}
+#digitalDash .dash-sensors>#dashAlert{grid-column:1/-1;grid-row:1;display:flex;align-items:center;justify-content:center;min-width:0;min-height:26px;height:26px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.15;font-size:12px;font-weight:750;letter-spacing:.15px;margin:0;padding:3px 8px;border:0;border-bottom:1px solid #405665;border-radius:0;color:#badfca;background:#17342d}
+#digitalDash .dash-sensors>#dashAlert[data-level="info"]{color:#e2f3ff;background:#254456}
+#digitalDash .dash-sensors>#dashAlert[data-level="warning"]{color:#281d09;background:#f4c36a;border-color:#ffdb93}
+#digitalDash .dash-sensors>#dashAlert[data-level="critical"]{color:#fff;background:#b83130;border-color:#ff9691}
 #digitalDash>.dash-drive,#digitalDash>.dash-navigation,#digitalDash>.dash-info{grid-row:2;min-height:0;overflow:hidden}
-@media(max-width:760px),(pointer:coarse){:root{--dash-height:190px}#digitalDash>#dashAlert{font-size:11px}}
-@media(pointer:coarse) and (orientation:landscape){:root{--dash-height:138px}#digitalDash>#dashAlert{font-size:11px}}
+@media(max-width:760px),(pointer:coarse){:root{--dash-height:190px}#digitalDash .dash-sensors>#dashAlert{font-size:11px}}
+@media(pointer:coarse) and (orientation:landscape){:root{--dash-height:138px}#digitalDash .dash-sensors>#dashAlert{font-size:11px}}
+
+/* Compact ADAS strip: no additional vertical space on desktop or mobile. */
+#digitalDash>.dash-sensors{grid-column:1/-1;grid-row:1;display:grid;grid-template-columns:clamp(44px,8%,90px) minmax(0,1fr) clamp(44px,8%,90px) clamp(48px,9%,100px);padding:0;min-width:0;height:26px;overflow:hidden}
+#digitalDash .dash-sensors>#dashAlert{grid-column:2;grid-row:1;display:block;text-align:center;line-height:19px;min-width:0;width:100%;box-sizing:border-box}
+.dash-sensor{display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden;font-size:10px;font-weight:750;border:1px solid #405665;border-top:0;color:#a4c9b6;background:#142e29}
+.dash-sensor[data-level="info"]{background:#254456;color:#e2f3ff}.dash-sensor[data-level="warning"]{background:#f4c36a;color:#281d09}.dash-sensor[data-level="critical"]{background:#b83130;color:#fff}
+@media(max-width:760px),(pointer:coarse){.dash-sensor{font-size:9px}#digitalDash .dash-sensors>#dashAlert{padding-inline:3px;font-size:10px}}
