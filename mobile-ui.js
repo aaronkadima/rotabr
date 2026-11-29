@@ -19,7 +19,7 @@ function mount(opts){
  b.addEventListener("contextmenu",e=>e.preventDefault());
  }
  window.addEventListener("pointerup",e=>touch.up(e.pointerId));window.addEventListener("pointercancel",e=>touch.up(e.pointerId));window.addEventListener("blur",clear);document.addEventListener("visibilitychange",()=>{if(document.hidden)clear()});
- const dialogs=["settingsDialog","missionDialog","careerDialog","fleetDialog","companyDialog","mobilityDialog"];
+ const dialogs=["settingsDialog","missionDialog","careerDialog","fleetDialog","companyDialog","mobilityDialog","routeAlternativesDialog"];
  function open(id){clear();if(!$(id).open)$(id).showModal()}
  function close(id){if($(id).open){clear();$(id).close();opts.focus()}}
  for(const id of dialogs){$(id).addEventListener("cancel",()=>clear());$(id).addEventListener("close",()=>{if(!opts.keys.size)opts.focus()})}
