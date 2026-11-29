@@ -22,7 +22,7 @@ jobs:
       - name: Checkout development
         uses: actions/checkout@v4
         with:
-          ref: b4eadee92e925ab3e1fccb5f40979fb5ee9c8b28
+          ref: 9ee34aef25647a0bca4653a493518b98c5518574
           path: development
       - uses: actions/setup-node@v4
         with:
@@ -38,7 +38,7 @@ jobs:
         run: |
           mkdir -p site/dev
           cp production/{index.html,style.css,game.js,infra.js,road.js} site/
-          cp development/{index.html,style.css,game.js,infra.js,road.js,rules.js,context.js,geomap.js,routing.js,life.js,clearance.js,transit.js,cockpit.js,mirrors.js,services.js,vehicle-ui.js,visuals.js,marine.js,custom-route.js,atlas.js,mobile-ui.js,career.js,explore.js,fleet.js,company.js,journey.js,models.js,mobility.js,driver.js,staff.js} site/dev/
+          cp development/{index.html,style.css,game.js,infra.js,road.js,rules.js,context.js,geomap.js,routing.js,life.js,clearance.js,transit.js,cockpit.js,mirrors.js,services.js,vehicle-ui.js,visuals.js,marine.js,custom-route.js,atlas.js,mobile-ui.js,career.js,explore.js,fleet.js,company.js,journey.js,models.js,mobility.js,driver.js,staff.js,incidents.js} site/dev/
           touch site/.nojekyll
       - name: Restore validated geographic route cache
         uses: actions/cache@v4
@@ -117,6 +117,8 @@ jobs:
           node development/driver.test.cjs
           node --check site/dev/staff.js
           node development/staff.test.cjs
+          node --check site/dev/incidents.js
+          node development/incidents.test.cjs
           node development/rules.test.cjs
       - name: Stamp exact build and version local browser assets
         run: |
@@ -161,6 +163,7 @@ jobs:
             development/rotabr-ship-smoke.png
             development/rotabr-driver-smoke.png
             development/rotabr-staff-smoke.png
+            development/rotabr-incident-smoke.png
             development/rotabr-career-smoke.png
             development/rotabr-explore-smoke.png
             development/rotabr-fleet-smoke.png
