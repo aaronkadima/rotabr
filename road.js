@@ -27,7 +27,7 @@ function smooth(input,step=2.5){
 function wrapAngle(a){return Math.atan2(Math.sin(a),Math.cos(a))}
 function laneLimit(curvature,grip=1){return Math.sqrt(2.6*Math.max(.3,grip)/Math.max(.0008,Math.abs(curvature)))}
 function safeGap(v){return 3+Math.max(0,v)*1.35}
-function trafficPlan(cars,player,length,dt,curvature,grip=1){
+function trafficPlan(cars,player,length,dt,curvature,grip=1,barriers=[]){
  // Snapshot and process front-to-back separately in each direction.
  const updates=[];for(const dir of [1,-1]){
  const lane=cars.filter(c=>c.dir===dir&&!c.waiting).sort((a,b)=>dir*(b.s-a.s));let ahead=null;
@@ -37,7 +37,7 @@ function trafficPlan(cars,player,length,dt,curvature,grip=1){
   if(ahead)cap=(ahead.s-c.s)*dir-(ahead.l+c.l)/2-2.5;
   let playerGap=Infinity;
   if(player&&Math.abs(player.offset-c.lane)<(player.w+c.w)/2+.2){let g=(player.s-c.s)*dir-(player.l+c.l)/2-2.5;if(g>=-(player.l+c.l)/2)playerGap=g}
-  cap=Math.min(cap,playerGap);
+  cap=Math.min(cap,playerGap);for(const b of barriers){const d=(b.s-c.s)*dir;if(b.dir===dir&&d>=0)cap=Math.min(cap,Math.max(0,d-c.l/2-1));}
   let desired=target;if(Number.isFinite(cap))desired=Math.min(desired,Math.max(0,(cap-1)/1.35),Math.sqrt(Math.max(0,2*3.5*cap)));
   let next=clamp(desired,speed-5*dt,speed+1.6*dt);let travel=Math.min(next*dt,Math.max(0,cap));next=dt>0?travel/dt:0;
   let s=c.s+dir*travel,waiting=s>length-8||s<8;if(waiting)s=clamp(s,8,length-8);
