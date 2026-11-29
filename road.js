@@ -54,7 +54,42 @@ function trafficControl(c,events,dt,grip=1){
  }
  return {cap,target,reason,records};
 }
-function trafficPlan(cars,player,length,dt,curvature,grip=1,barriers=[],events=[]){
+// Four-lane exercise only: reserve both lanes while a lane change is in progress.
+function occupied(c){return c.maneuver?[c.lane,c.maneuver.target]:[c.lane]}
+function laneChangePlan(cars,player,length,dt,curvature,grip=1){
+ const work=cars.map(c=>({...c,maneuver:c.maneuver?{...c.maneuver}:null,offset:c.offset??c.lane,signal:"",changeCooldown:Math.max(0,(c.changeCooldown||0)-dt),passes:c.passes||0}));
+ function available(c,target){
+  const candidates=work.filter(o=>o.id!==c.id&&!o.waiting&&o.dir===c.dir&&occupied(o).includes(target));
+  if(player&&Math.abs(player.offset-target)<(player.w+c.w)/2+.8)candidates.push({...player,speed:Math.max(0,(player.speed||0)*c.dir)});
+  return candidates.every(o=>{const d=(o.s-c.s)*c.dir,gap=Math.abs(d)-(c.l+o.l)/2,other=Math.max(0,o.speed||0),v=Math.max(0,c.speed);
+   return d>0?gap>Math.max(8,v*1.4)+Math.max(0,v-other)*3.8:gap>Math.max(8,other*1.4)+Math.max(0,other-v)*3.8;
+  });
+ }
+ for(const c of work){
+  if(c.waiting){c.maneuver=null;c.offset=c.lane;continue}
+  if(c.maneuver){
+   const m=c.maneuver;c.signal=Math.abs(m.target)<Math.abs(c.lane)?"←":"→";
+   if(m.age<.8&&!available(c,m.target)){c.maneuver=null;c.signal="";c.offset=c.lane;c.changeCooldown=2;continue}
+   // Preserve the reservation during the entire lateral transition.
+   m.age+=dt;const t=clamp((m.age-.8)/3,0,1),e=t*t*(3-2*t);c.offset=c.lane+(m.target-c.lane)*e;
+   if(t>=1){if(Math.abs(m.target)<Math.abs(c.lane))c.passes++;c.lane=m.target;c.offset=c.lane;c.maneuver=null;c.signal="";c.changeCooldown=4}
+   continue;
+  }
+  if(c.changeCooldown>0||c.speed<4||grip<.55||c.s<65||length-c.s<85||[0,30,65].some(d=>Math.abs(curvature(clamp(c.s+c.dir*d,0,length)))>.012))continue;
+  const outer=c.dir*5.4,inner=c.dir*1.8;if(c.lane!==outer&&c.lane!==inner)continue;
+  const ahead=work.filter(o=>o.id!==c.id&&!o.waiting&&o.dir===c.dir&&occupied(o).includes(c.lane)&&(o.s-c.s)*c.dir>0).sort((a,b)=>(a.s-b.s)*c.dir)[0];
+  const blocker=ahead&&(ahead.s-c.s)*c.dir-(ahead.l+c.l)/2<Math.max(35,c.speed*3)&&c.cruise-ahead.speed>2;
+  const target=c.lane===outer?(blocker?inner:null):outer;
+  if(target!==null&&available(c,target)){
+   // Return to the right only if the next vehicle is not immediately slower.
+   if(target===outer&&work.some(o=>o.id!==c.id&&!o.waiting&&o.dir===c.dir&&occupied(o).includes(outer)&&(o.s-c.s)*c.dir>0&&(o.s-c.s)*c.dir<Math.max(45,c.speed*4)&&o.speed+2<c.cruise))continue;
+   c.maneuver={target,age:0};c.signal=target===inner?"←":"→";
+  }
+ }
+ return work;
+}
+function trafficPlan(cars,player,length,dt,curvature,grip=1,barriers=[],events=[],options={}){
+ if(options.laneChanges)cars=laneChangePlan(cars,player,length,dt,curvature,grip);
  // Snapshot and process front-to-back separately in each direction.
  const updates=[];for(const offset of new Set(cars.map(c=>c.lane))){
  const dir=Math.sign(offset)||1,lane=cars.filter(c=>c.lane===offset&&!c.waiting).sort((a,b)=>dir*(b.s-a.s));let ahead=null;
@@ -62,8 +97,9 @@ function trafficPlan(cars,player,length,dt,curvature,grip=1,barriers=[],events=[
   const speed=Math.max(0,c.speed),control=trafficControl(c,events,dt,grip),target=Math.min(c.cruise,control.target,...[0,8,18,32].map(d=>laneLimit(curvature(clamp(c.s+dir*d,0,length)),grip)));
   let cap=control.cap;
   if(ahead)cap=Math.min(cap,(ahead.s-c.s)*dir-(ahead.l+c.l)/2-2.5);
+  if(options.laneChanges)for(const o of cars){if(o.id===c.id||o.waiting||o.dir!==dir||o.lane===c.lane||!occupied(o).some(k=>occupied(c).includes(k)))continue;const d=(o.s-c.s)*dir;if(d>0)cap=Math.min(cap,d-(o.l+c.l)/2-2.5)}
   let playerGap=Infinity;
-  if(player&&Math.abs(player.offset-c.lane)<(player.w+c.w)/2+.2){let g=(player.s-c.s)*dir-(player.l+c.l)/2-2.5;if(g>=-(player.l+c.l)/2)playerGap=g}
+  if(player&&occupied(c).some(k=>Math.abs(player.offset-k)<(player.w+c.w)/2+.2)||player&&Math.abs(player.offset-(c.offset??c.lane))<(player.w+c.w)/2+.2){let g=(player.s-c.s)*dir-(player.l+c.l)/2-2.5;if(g>=-(player.l+c.l)/2)playerGap=g}
   cap=Math.min(cap,playerGap);for(const b of barriers){const d=(b.s-c.s)*dir;if(b.dir===dir&&d>=0&&(b.carId==null||b.carId===c.id))cap=Math.min(cap,Math.max(0,d-c.l/2-1));}
   let desired=target;if(Number.isFinite(cap))desired=Math.min(desired,Math.max(0,(cap-1)/1.35),Math.sqrt(Math.max(0,2*3.5*cap)));
   let next=clamp(desired,speed-5*clamp(grip,.3,1)*dt,speed+1.6*dt);let travel=Math.min(next*dt,Math.max(0,cap));next=dt>0?travel/dt:0;
@@ -73,8 +109,8 @@ function trafficPlan(cars,player,length,dt,curvature,grip=1,barriers=[],events=[
  }
  // Respawn only into an unoccupied entry zone, never teleport into an existing car.
  for(const c of cars.filter(c=>c.waiting)){
-  const start=c.dir===1?12:length-12,clear=updates.every(o=>o.waiting||o.lane!==c.lane||Math.abs(o.s-start)>(o.l+c.l)/2+18)&&(!player||Math.abs(player.s-start)>35);
-  updates.push({...c,s:clear?start:c.s,speed:0,waiting:!clear,braking:false,controlRecords:clear?{}:c.controlRecords,controlReason:"cruise"})
+  const start=c.dir===1?12:length-12,clear=updates.every(o=>o.waiting||!occupied(o).includes(c.lane)||Math.abs(o.s-start)>(o.l+c.l)/2+18)&&(!player||Math.abs(player.s-start)>35);
+  updates.push({...c,s:clear?start:c.s,speed:0,waiting:!clear,braking:false,controlRecords:clear?{}:c.controlRecords,controlReason:"cruise",offset:c.lane,maneuver:null,signal:""})
  }
  return updates
 }
@@ -87,5 +123,5 @@ function guidedMove(state,control,dt,geometry,vehicle){
  if(ns===0||ns===geometry.length)nv=0;
  return {s:ns,offset:nextOffset,speed:nv}
 }
-const api={smooth,wrapAngle,laneLimit,safeGap,trafficControl,trafficPlan,guidedMove};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaRoad=api;
+const api={smooth,wrapAngle,laneLimit,safeGap,trafficControl,laneChangePlan,trafficPlan,guidedMove};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaRoad=api;
 })(typeof window!=="undefined"?window:globalThis);

@@ -29,3 +29,15 @@ const multilane=[{...baseCar,id:201,s:100,lane:1.8,speed:0,cruise:0},{...baseCar
 const separate=R.trafficPlan(multilane,null,500,.1,()=>0);assert(separate.find(c=>c.id===202).s>95);assert(separate.find(c=>c.id===201).s===100);
 let wide={s:30,offset:1.8,speed:15};for(let i=0;i<300;i++)wide=R.guidedMove(wide,{accel:0,steer:1,grip:1,brake:false},1/30,{length:1000,curvature:()=>0,halfWidth:7.2},{max:40,w:1.8});assert(wide.offset>5.4&&wide.offset+.9<=7.2);
 console.log('PASS: independent parallel lanes and four-lane steering envelope');
+
+const slowWide={...baseCar,id:301,s:155,lane:5.4,speed:7,cruise:7},fastWide={...baseCar,id:302,s:120,lane:5.4,speed:14,cruise:22};
+const options={laneChanges:true};
+const change=R.laneChangePlan([slowWide,fastWide],null,1000,.1,()=>0).find(c=>c.id===302);
+assert.equal(change.signal,'←');assert.equal(change.maneuver.target,1.8);
+for(const obstacle of [{...baseCar,id:303,s:112,lane:1.8,speed:23,cruise:23},{...baseCar,id:303,s:137,lane:1.8,speed:7,cruise:7}])assert.equal(R.laneChangePlan([slowWide,fastWide,obstacle],null,1000,.1,()=>0).find(c=>c.id===302).maneuver,null);
+assert.equal(R.laneChangePlan([slowWide,fastWide],{s:120,offset:1.8,w:1.8,l:4,speed:10},1000,.1,()=>0).find(c=>c.id===302).maneuver,null);
+assert.equal(R.laneChangePlan([slowWide,fastWide],null,1000,.1,()=>.02).find(c=>c.id===302).maneuver,null);
+let sim=[slowWide,fastWide],passed=false,returned=false,indicated=false,intermediate=false;
+for(let i=0;i<1800;i++){sim=R.trafficPlan(sim,null,1000,1/30,()=>0,1,[],[],options);const c=sim.find(c=>c.id===302),o=sim.find(c=>c.id===301);if(c.signal==='←')indicated=true;if(c.offset>1.8+.01&&c.offset<5.4-.01)intermediate=true;if(c.passes>0&&c.s>o.s+(c.l+o.l)/2)passed=true;if(passed&&c.lane===5.4&&!c.maneuver){returned=true;break}if(!c.waiting&&!o.waiting&&Math.abs(c.offset-o.offset)<(c.w+o.w)/2)assert(Math.abs(c.s-o.s)>=(c.l+o.l)/2-.001)}
+assert(indicated&&intermediate&&passed&&returned,'indicated smooth pass and safe return');
+console.log('PASS: blocked target, curve restriction, smooth signalled pass and return');

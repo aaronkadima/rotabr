@@ -202,7 +202,7 @@ const { chromium } = require('playwright');
   await page.waitForFunction(()=>{const s=window.RotaDebug.snapshot();return s.active&&s.roadHalfWidth===7.2&&!document.getElementById('garage').open&&new Set(s.traffic.map(c=>c.lane)).size===4},{},{timeout:60000});
   await page.keyboard.down('w');await page.waitForFunction(()=>window.RotaDebug.snapshot().player.speed>5,{},{timeout:30000});await page.keyboard.down('d');
   await page.waitForFunction(()=>window.RotaDebug.snapshot().player.offset>3.7,{},{timeout:30000});await page.keyboard.up('d');await page.keyboard.up('w');
-  console.log('PASS: four-lane training route, traffic allocation and manual lane change');
+  await page.evaluate(()=>{const R=window.RotaRoad,base={dir:1,l:4,w:1.8,waiting:false,lane:5.4},cars=[{...base,id:1,s:155,speed:7,cruise:7},{...base,id:2,s:120,speed:14,cruise:22}];let sim=cars,passed=false,returned=false;for(let i=0;i<1800;i++){sim=R.trafficPlan(sim,null,1000,1/30,()=>0,1,[],[],{laneChanges:true});const c=sim.find(x=>x.id===2),o=sim.find(x=>x.id===1);if(c.passes&&c.s>o.s+4)passed=true;if(passed&&c.lane===5.4&&!c.maneuver){returned=true;break}}if(!returned)throw Error('Autonomous pass failed')});console.log('PASS: four-lane training route, traffic allocation, manual lane change and autonomous pass');
   await page.close();
   const phone=await browser.newContext({viewport:{width:390,height:844},deviceScaleFactor:2,isMobile:true,hasTouch:true});const mobile=await phone.newPage(),mobileErrors=[];mobile.on('pageerror',e=>mobileErrors.push(e.message));
   await mobile.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
