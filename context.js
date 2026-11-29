@@ -24,7 +24,7 @@ function create(ctx){
   const events=[],group=[],newMeta=[];let rendered=0,signs=0;
   for(const e of (data.elements||[]).slice(0,220)){const t=e.tags||{},id=e.type+":"+e.id;if(ids.has(id))continue;
    if(e.type==="node"){
-    const p=nearest(toWorld(e.lat,e.lon)),kind=({traffic_signals:"signal",stop:"stop",give_way:"yield",crossing:"crossing"})[t.highway];
+    const p=nearest(toWorld(e.lat,e.lon)),kind=t.railway==="level_crossing"?"railcrossing":({traffic_signals:"signal",stop:"stop",give_way:"yield",crossing:"crossing"})[t.highway];
     if(kind&&p.d<=4){events.push({id:"osm:"+id,kind,s:p.s,dir:1,enforce:false,source:"OSM · posição aproximada"+(kind==="signal"?" / ciclo simulado":"")});signs++}ids.add(id);continue
    }
    if(!t.highway||!e.geometry||e.geometry.length<2)continue;
@@ -53,7 +53,7 @@ function create(ctx){
  }
  async function refresh(){if(disposed||loading)return;const car=getPlayer();if(!car)return;const p=car.root.position;if(last&&B.Vector3.Distance(last,p)<450)return;last=p.clone();loading=true;const token=++generation;
   const [lat,lon]=toGeo(p),at=lat.toFixed(5)+","+lon.toFixed(5);
-  const q='[out:json][timeout:8];(node(around:450,'+at+')[highway~"^(traffic_signals|stop|give_way|crossing)$"];way(around:450,'+at+')[highway~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$"];);out geom 220;';
+  const q='[out:json][timeout:8];(node(around:450,'+at+')[railway=level_crossing];node(around:450,'+at+')[highway~"^(traffic_signals|stop|give_way|crossing)$"];way(around:450,'+at+')[highway~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$"];);out geom 220;';
   abort=new AbortController();const tm=setTimeout(()=>abort.abort(),9500);status("OSM: consultando cruzamentos e sinalização…");
   try{const res=await fetch("https://overpass-api.de/api/interpreter",{method:"POST",body:new URLSearchParams({data:q}),signal:abort.signal});if(!res.ok)throw Error("HTTP "+res.status);const data=await res.json();if(!disposed&&token===generation)process(data,p)}catch(e){if(!disposed)status("OSM: contexto indisponível · regras didáticas")}finally{clearTimeout(tm);loading=false}
  }
