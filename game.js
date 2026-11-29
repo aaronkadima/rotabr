@@ -229,13 +229,13 @@ const v=player.body.getLinearVelocity(),q=player.root.rotationQuaternion.toEuler
 let throttle=keys.has("w")||keys.has("arrowup"),reverse=keys.has("s")||keys.has("arrowdown"),brake=keys.has(" "),steer=(keys.has("d")||keys.has("arrowright")?1:0)-(keys.has("a")||keys.has("arrowleft")?1:0);let grip=(off?.46:1)*(1-wet*.46),max=off?12:spec.max;
 if(guided)forward=guidedState.speed;
 let grade=sample(p.s).grade*(guided?1:Math.cos(heading-sample(p.s).yaw)),a=-9.81*grade+(throttle&&energy>0?spec.p/spec.m:0)-(reverse&&energy>0?(forward>1?5:spec.p/spec.m*.65):0)-Math.sign(forward)*(.18+Math.abs(forward)*.022);if(brake)a-=Math.sign(forward)*Math.min(Math.abs(forward)/dt,8.5*grip);
-if(transit&&!marine)transit.step(dt,[{s:p.s,l:spec.l},...traffic.filter(c=>!c.waiting).map(c=>({s:c.s,l:c.l}))]);incidents?.step(dt,p,traffic);for(const event of incidents?.snapshot().notices||[]){if(event.state==="active")trafficChime(520)}let contacts=0;
+if(transit&&!marine)transit.step(dt,[{s:p.s,l:spec.l},...traffic.filter(c=>!c.waiting).map(c=>({s:c.s,l:c.l}))]);for(const event of incidents?.step(dt,p,traffic)||[]){if(event.state==="active")trafficChime(520)}let contacts=0;
 if(guided){
  let next=window.RotaRoad.guidedMove(guidedState,{accel:a,steer,grip,brake,autoBrake},dt,{curvature,length},spec);if(marine){const before=marine.snapshot();marine.step(dt);const m=marine.snapshot();if(before.moving||m.moving){next={s:m.s,offset:m.offset,speed:0};if(m.phase==="done")note("Desembarque concluído · acelere para seguir.");}else{const boundary=marine.constrain(guidedState.s,next.s);if(boundary!==null){next.s=boundary;next.speed=0;}}}
  // Avoid overlap with other traffic, even when changing lanes. A collision warning is educational, not a forced impact.
  const stop=marine?null:transit?.stopPlayer(guidedState.s,next.s,spec.l);if(stop!=null&&autoBrake){next.s=stop;next.speed=0;if(cooldown<=0){note("Assistência · aguarde a liberação da passagem");cooldown=2}}else if(stop!=null&&!autoBrake){const e=transit.near(guidedState.s);if(e&&!crossingViolations.has(e.id)){crossingViolations.add(e.id);fine(195,"Travessia bloqueada · infração didática")}}
  let blocked=traffic.some(c=>!c.waiting&&Math.abs(c.s-next.s)<(c.l+spec.l)/2+1&&Math.abs(c.lane-next.offset)<(c.w+spec.w)/2+.25);
- if(incidents?.obstacle(next.s,next.offset,spec.w,spec.l))blocked=true;
+ const incidentHit=incidents?.obstacle(next.s,next.offset,spec.w,spec.l);if(incidentHit&&!incidents?.obstacle(guidedState.s,guidedState.offset,spec.w,spec.l))blocked=true;
  if(blocked){next.s=guidedState.s;next.offset=guidedState.offset;next.speed=0;if(cooldown<=0){note("Atenção · mantenha distância e verifique a faixa");cooldown=2}}
  guidedState=next;let t=lanePose(next.s,next.offset),pos=t.p.add(V(0,player.y,0));heading=t.yaw;f=V(Math.sin(heading),0,Math.cos(heading));right=V(Math.cos(heading),0,-Math.sin(heading));
  player.body.setTargetTransform(pos,B().Quaternion.FromEulerAngles(t.pitch,heading,t.roll-steer*.018));player.body.setLinearVelocity(f.scale(next.speed));forward=next.speed;speed=Math.abs(next.speed);p={...next,d:Math.abs(next.offset)};off=false;
