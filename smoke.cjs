@@ -98,5 +98,20 @@ const { chromium } = require('playwright');
   if(!port.guided||port.roadSource.includes('Geometria OSM')||!['ferry','pier','container','portcrane','terminal'].every(k=>port.marineObjects.some(o=>o.kind===k)))throw Error('Maritime training assets or provenance missing');
   await page.keyboard.press('c');await page.keyboard.down('w');try{await page.waitForFunction(s=>window.RotaDebug.snapshot().player.s>s+3,port.player.s,{timeout:25000})}finally{await page.keyboard.up('w')}
   await page.screenshot({path:'rotabr-marine-smoke.png'});if(errors.length)throw Error(errors.join('; '));console.log('PASS: maritime training launch, port models and road approach');
+  await page.goto('http://127.0.0.1:8080/dev/',{waitUntil:'domcontentloaded',timeout:45000});
+  await page.locator('#corridor').selectOption('custom');
+  await page.waitForFunction(()=>!document.getElementById('customRoute').hidden,{},{timeout:10000});
+  await page.locator('#start').click();if(!await page.locator('#garage').isVisible())throw Error('Invalid custom route should stay in garage');
+  await page.locator('#citySearch').fill('São Paulo');await page.locator('#cityApply').click();
+  if(!(await page.locator('#customA').inputValue()).includes('-23.550500'))throw Error('Capital selection failed');
+  await page.locator('#customMapToggle').click();await page.waitForFunction(()=>document.querySelector('#customMap .leaflet-container')||document.getElementById('customMap').classList.contains('leaflet-container'),{},{timeout:10000});
+  await page.locator('#customA').fill('-22.8998, -43.1908');await page.locator('#customB').fill('-22.8803, -43.1057');await page.locator('#customB').press('Tab');
+  await page.locator('#swapCustom').click();if(!(await page.locator('#customA').inputValue()).includes('-22.880300'))throw Error('Swap endpoints failed');await page.locator('#swapCustom').click();
+  await page.screenshot({path:'rotabr-custom-smoke.png'});
+  await page.locator('#worldMode').selectOption('local');await page.locator('#start').click();
+  await page.waitForFunction(()=>{const s=window.RotaDebug.snapshot();return s.active&&s.mission?.custom&&s.roadSource.includes('Geometria OSM')&&!document.getElementById('garage').open},{},{timeout:60000});
+  const custom=await page.evaluate(()=>window.RotaDebug.snapshot());if(Math.abs(custom.mission.a[0]+22.8998)>1e-6||Math.abs(custom.mission.b[1]+43.1057)>1e-6||custom.mission.reward<180)throw Error('Custom route endpoints or reward mismatch');
+  await page.keyboard.press('c');await page.keyboard.down('w');try{await page.waitForFunction(s=>window.RotaDebug.snapshot().player.s>s+3,custom.player.s,{timeout:25000})}finally{await page.keyboard.up('w')}
+  if(errors.length)throw Error(errors.join('; '));console.log('PASS: custom mission endpoint validation, capital search, map, swap, real route pipeline and driving');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exit(1)});
