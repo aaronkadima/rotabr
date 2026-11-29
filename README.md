@@ -2,8 +2,16 @@
 
 Simulador educacional de mobilidade e logística. Motor web 3D Babylon.js + Havok, OpenStreetMap/Leaflet, roteamento OSRM e condições meteorológicas Open-Meteo.
 
-O motor OpenSpace3D não é incorporado no navegador: a exportação oficial 1.95 não lista WebGL. O intercâmbio de cenas e veículos em glTF/GLB é a fronteira prevista para o projeto nativo; não há build nativo nesta entrega.
+O motor OpenSpace3D não é incorporado no navegador: a exportação oficial 1.95 não lista WebGL. O botão Atlas → Exportar cenário GLB usa o serializador Babylon.js para intercâmbio de geometria e materiais com OpenSpace3D. Física, lógica e APIs devem ser implementadas separadamente no editor nativo; não há build nativo nesta entrega.
 
 Produção: branch `main`. Desenvolvimento: branch `develop`. GitHub Pages deve usar GitHub Actions para publicar a raiz e `/dev/`.
 
 Dados cartográficos © OpenStreetMap contributors (ODbL); tiles públicos para uso leve; roteamento público sujeito a disponibilidade. Open-Meteo fornece condições de modelos meteorológicos, não medições em tempo real de pista. Sinalização, tráfego, aderência e missões são simulações educativas, não instruções oficiais de direção. Geometria 3D procedural, sem levantamento de campo. Datas de manutenção não confirmadas devem permanecer desconhecidas.
+
+## Publicação
+
+Em Settings → Pages → Build and deployment, selecione **GitHub Actions**. Em Actions → ROTA BR | DEV + PROD → Run workflow, execute o workflow em main. A raiz recebe main; /dev/ recebe develop. O workflow valida a sintaxe e publica um artefato conjunto. Status de publicação precisa ser conferido no GitHub.
+
+## Limites da versão 0.3
+
+Rotas horizontais reais via OSRM quando disponível; circuito offline explicitamente fictício. Não há altimetria real, rede rodoviária integral ou modelos de carros escaneados. O cenário plano e o tráfego são procedurais. Clima atualizado a cada 15 minutos de simulação ativa. Física de corpo rígido Havok com modelo de tração/frenagem simplificado, não suspensão multibody. As multas e limites são didáticos. Serviço público de tiles/roteamento/meteorologia deve ser substituído por infraestrutura adequada antes de uso comercial ou grande volume. A execução gráfica e os serviços externos precisam de validação em navegador após deploy.
