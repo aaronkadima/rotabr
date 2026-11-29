@@ -38,8 +38,16 @@ jobs:
         run: |
           mkdir -p site/dev
           cp production/{index.html,style.css,game.js,infra.js,road.js} site/
-          cp development/{index.html,style.css,game.js,infra.js,road.js,rules.js,context.js,geomap.js} site/dev/
+          cp development/{index.html,style.css,game.js,infra.js,road.js,rules.js,context.js,geomap.js,routing.js} site/dev/
           touch site/.nojekyll
+      - name: Restore validated geographic route cache
+        uses: actions/cache@v4
+        with:
+          path: site/dev/routes
+          key: rotabr-routes-v1-${{ github.run_id }}
+          restore-keys: rotabr-routes-v1-
+      - name: Fetch real road snapshots
+        run: node development/fetch-routes.cjs site/dev/routes
       - name: Bundle local runtime assets
         run: |
           mkdir -p site/dev/vendor
@@ -67,6 +75,7 @@ jobs:
           node --check site/dev/rules.js
           node --check site/dev/context.js
           node --check site/dev/geomap.js
+          node --check site/dev/routing.js
           node development/rules.test.cjs
       - uses: actions/configure-pages@v5
       - name: Install browser smoke test dependencies
