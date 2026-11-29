@@ -38,7 +38,7 @@ jobs:
         run: |
           mkdir -p site/dev
           cp production/{index.html,style.css,game.js,infra.js,road.js} site/
-          cp development/{index.html,style.css,game.js,infra.js,road.js,rules.js,context.js,geomap.js,routing.js,life.js,clearance.js,transit.js,cockpit.js,mirrors.js,services.js,vehicle-ui.js,visuals.js,marine.js,custom-route.js} site/dev/
+          cp development/{index.html,style.css,game.js,infra.js,road.js,rules.js,context.js,geomap.js,routing.js,life.js,clearance.js,transit.js,cockpit.js,mirrors.js,services.js,vehicle-ui.js,visuals.js,marine.js,custom-route.js,atlas.js} site/dev/
           touch site/.nojekyll
       - name: Restore validated geographic route cache
         uses: actions/cache@v4
@@ -95,6 +95,8 @@ jobs:
           node development/marine.test.cjs
           node --check site/dev/custom-route.js
           node development/custom-route.test.cjs
+          node --check site/dev/atlas.js
+          node development/atlas.test.cjs
           node development/rules.test.cjs
       - name: Stamp exact build and version local browser assets
         run: |
@@ -132,6 +134,7 @@ jobs:
             development/rotabr-moto-smoke.png
             development/rotabr-marine-smoke.png
             development/rotabr-custom-smoke.png
+            development/rotabr-atlas-smoke.png
           if-no-files-found: ignore
   deploy:
     if: github.ref == 'refs/heads/main'
