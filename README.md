@@ -15,3 +15,7 @@ Em Settings → Pages → Build and deployment, selecione **GitHub Actions**. Em
 ## Limites da versão 0.3
 
 Rotas horizontais reais via OSRM quando disponível; circuito offline explicitamente fictício. Não há altimetria real, rede rodoviária integral ou modelos de carros escaneados. O cenário plano e o tráfego são procedurais. Clima atualizado a cada 15 minutos de simulação ativa. Física de corpo rígido Havok com modelo de tração/frenagem simplificado, não suspensão multibody. As multas e limites são didáticos. Serviço público de tiles/roteamento/meteorologia deve ser substituído por infraestrutura adequada antes de uso comercial ou grande volume. A execução gráfica e os serviços externos precisam de validação em navegador após deploy.
+
+## Publicação DEV 0.5
+
+Atualização experimental de carrocerias, suspensão e iluminação em develop. A produção permanece 0.3; este commit aciona o workflow de publicação conjunta a partir de main.
