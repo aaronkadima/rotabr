@@ -1,0 +1,56 @@
+name: ROTA BR | DEV + PROD
+on:
+  push:
+    branches: [main, develop]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: rotabr-pages
+  cancel-in-progress: false
+jobs:
+  validate-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout production
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: production
+      - name: Checkout development
+        uses: actions/checkout@v4
+        with:
+          ref: develop
+          path: development
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate both releases
+        run: |
+          for dir in production development; do
+            node --check "$dir/game.js"
+            test -s "$dir/index.html"
+            test -s "$dir/style.css"
+          done
+      - name: Assemble immutable deployment artifact
+        run: |
+          mkdir -p site/dev
+          cp production/{index.html,style.css,game.js} site/
+          cp development/{index.html,style.css,game.js} site/dev/
+          touch site/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: validate-and-build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish DEV and PROD
+        id: deployment
+        uses: actions/deploy-pages@v4
