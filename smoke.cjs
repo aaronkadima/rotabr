@@ -43,6 +43,18 @@ const { chromium } = require('playwright');
   if(state.visuals.vehicleDetail!=='full')throw Error('Detailed player mesh missing in local renderer');
   console.log('PASS: local material library, multi-crown trees and full vehicle geometry');
   console.log('PASS: local engine, mission start, rendered frame, acceleration');
+  {
+  await page.locator('#settingsOpen').click();await page.locator('#surfaceMode').selectOption('wet');await page.locator('#settingsClose').click();
+  await page.waitForFunction(()=>{const s=window.RotaDebug.snapshot();return s.dynamics?.mu<.5&&document.getElementById('dashGrip').textContent.includes('molhada')},{},{timeout:20000});
+  await page.screenshot({path:'rotabr-dynamics-smoke.png'});
+  await page.locator('#settingsOpen').click();await page.locator('#surfaceMode').selectOption('dry');await page.locator('#settingsClose').click();
+  await page.waitForFunction(()=>window.RotaDebug.snapshot().dynamics?.mu>.8&&document.getElementById('dashGrip').textContent.includes('seca'),{},{timeout:20000});
+  await page.keyboard.down('w');try{await page.waitForFunction(()=>window.RotaDebug.snapshot().player.speed>1,{},{timeout:20000})}finally{await page.keyboard.up('w')}
+  await page.keyboard.down(' ');try{await page.waitForFunction(()=>Math.abs(window.RotaDebug.snapshot().player.speed)<.18,{},{timeout:20000})}finally{await page.keyboard.up(' ')}
+  await page.locator('#settingsOpen').click();await page.locator('#surfaceMode').selectOption('auto');await page.locator('#settingsClose').click();
+  console.log('PASS: dry and wet traction display, manual acceleration and brake');
+  }
+
   const profiles=await page.evaluate(()=>Object.keys(window.RotaVehicleUI.profiles).map(key=>{const host=document.createElement('div'),ui=window.RotaCockpit.mount(host,key);ui.update({speed:60,energy:70,belt:true,offset:1.8,s:100,wet:.8,steer:1,throttle:true,traffic:[]},.1);const art=host.querySelector('#cockpitArt');if(!art||art.dataset.vehicle!==key||host.querySelector('#cockpitSpeed').textContent!=='60'||host.querySelector('#cpWipers').getAttribute('opacity')!==(key==='moto'?'0':'1'))throw Error('Invalid cockpit: '+key);return key}));
   if(profiles.length!==5)throw Error('Missing vehicle profiles');
   await page.locator('#menu').click();await page.locator('#vehicle').selectOption('moto');await page.locator('#start').click();
