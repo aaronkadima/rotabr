@@ -21,8 +21,8 @@ function mount(opts){
  window.addEventListener("pointerup",e=>touch.up(e.pointerId));window.addEventListener("pointercancel",e=>touch.up(e.pointerId));window.addEventListener("blur",clear);document.addEventListener("visibilitychange",()=>{if(document.hidden)clear()});
  const dialogs=["settingsDialog","missionDialog"];
  function open(id){clear();if(!$(id).open)$(id).showModal()}
- function close(id){if($(id).open)$(id).close()}
- for(const id of dialogs)$(id).addEventListener("close",()=>{clear();opts.focus()});
+ function close(id){if($(id).open){clear();$(id).close();opts.focus()}}
+ for(const id of dialogs){$(id).addEventListener("cancel",()=>clear());$(id).addEventListener("close",()=>{if(!opts.keys.size)opts.focus()})}
  $("settingsOpen").onclick=()=>open("settingsDialog");$("settingsClose").onclick=()=>close("settingsDialog");$("missionOpen").onclick=()=>open("missionDialog");$("missionClose").onclick=()=>close("missionDialog");
  $("dashBelt").onclick=$("touchBelt").onclick=()=>{opts.action("c");opts.focus()};
  $("brakeAssist").onclick=()=>opts.action("t");
