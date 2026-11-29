@@ -37,7 +37,7 @@ function trafficPlan(cars,player,length,dt,curvature,grip=1,barriers=[]){
   if(ahead)cap=(ahead.s-c.s)*dir-(ahead.l+c.l)/2-2.5;
   let playerGap=Infinity;
   if(player&&Math.abs(player.offset-c.lane)<(player.w+c.w)/2+.2){let g=(player.s-c.s)*dir-(player.l+c.l)/2-2.5;if(g>=-(player.l+c.l)/2)playerGap=g}
-  cap=Math.min(cap,playerGap);for(const b of barriers){const d=(b.s-c.s)*dir;if(b.dir===dir&&d>=0)cap=Math.min(cap,Math.max(0,d-c.l/2-1));}
+  cap=Math.min(cap,playerGap);for(const b of barriers){const d=(b.s-c.s)*dir;if(b.dir===dir&&d>=0&&(b.carId==null||b.carId===c.id))cap=Math.min(cap,Math.max(0,d-c.l/2-1));}
   let desired=target;if(Number.isFinite(cap))desired=Math.min(desired,Math.max(0,(cap-1)/1.35),Math.sqrt(Math.max(0,2*3.5*cap)));
   let next=clamp(desired,speed-5*dt,speed+1.6*dt);let travel=Math.min(next*dt,Math.max(0,cap));next=dt>0?travel/dt:0;
   let s=c.s+dir*travel,waiting=s>length-8||s<8;if(waiting)s=clamp(s,8,length-8);
