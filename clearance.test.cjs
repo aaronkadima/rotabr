@@ -1,0 +1,11 @@
+const assert=require('node:assert/strict'),C=require('./clearance.js');
+const path=[[0,0],[0,20],[12,32]];
+assert(C.threatens([[-1,4],[1,4],[1,8],[-1,8]],path,5.5));
+assert(C.threatens([[4,2],[10,2],[10,8],[4,8]],path,5.5));
+assert(!C.threatens([[7,0],[9,0],[9,2],[7,2]],path,5.5));
+assert(C.threatens([[-10,-10],[10,-10],[10,10],[-10,10]],path,5.5));
+const origin=[-43,-22],toGeo=([x,y])=>[origin[0]+x/(111320*Math.cos(origin[1]*Math.PI/180)),origin[1]+y/111132];
+const feature=ring=>({type:'Feature',geometry:{type:'Polygon',coordinates:[[...ring,ring[0]].map(toGeo)]},properties:{render_height:25}});
+const result=C.protect([feature([[-1,4],[1,4],[1,8],[-1,8]]),feature([[7,0],[9,0],[9,2],[7,2]])],origin,[path.map(toGeo)],5.5);
+assert.equal(result.removed,1);assert.equal(result.data.features.length,1);assert.equal(result.data.features[0].properties.height,25);
+console.log('PASS: road footprint intersection, camera corridor, safe neighboring building retention');
