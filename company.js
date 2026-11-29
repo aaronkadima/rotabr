@@ -1,0 +1,30 @@
+/* Fictional local logistics company. No real commerce or external accounts. */
+(function(root){
+"use strict";
+const contracts=[
+{id:"medical",name:"Rede Saúde · equipamentos",corridor:"rio",vehicles:["hatch","van","pickup"],bonus:220},
+{id:"industrial",name:"Indústria Serra · peças",corridor:"serra",vehicles:["pickup","van","truck"],bonus:320},
+{id:"port",name:"Terminal · documentos",corridor:"porto",vehicles:["hatch","moto","van","pickup"],bonus:120},
+{id:"multimodal",name:"Operação multimodal · encomenda",corridor:"ferry",vehicles:["hatch","pickup","van","truck"],bonus:200},
+{id:"training",name:"Distribuição local · treinamento",corridor:"training",vehicles:["hatch","moto","pickup","van","truck"],bonus:60}
+];
+const money=n=>Number.isFinite(n)?Math.max(0,Math.min(n,1e12)):0;
+function create(wallet,fleet,save=()=>{}){
+ const raw=wallet.company||{},state={name:typeof raw.name==="string"?raw.name.slice(0,60):"",assigned:Array.isArray(raw.assigned)?[...new Set(raw.assigned.filter(k=>fleet.owns(k)))]:[],completed:Array.isArray(raw.completed)?[...new Set(raw.completed.filter(id=>contracts.some(c=>c.id===id)))]:[],revenue:money(raw.revenue),expenses:money(raw.expenses),bonus:money(raw.bonus),history:Array.isArray(raw.history)?raw.history.filter(r=>r&&typeof r.id==="string").slice(0,30):[]};wallet.company=state;let job=null;
+ function register(name){name=String(name).trim().slice(0,60);if(name.length<3)return {ok:false,message:"Informe um nome com pelo menos três caracteres."};if(state.name)return {ok:false,message:"Empresa já cadastrada."};state.name=name;save();return {ok:true,message:"Empresa criada."}}
+ function assign(k){if(!state.name||!fleet.owns(k)||job)return {ok:false,message:"É necessário um veículo próprio e nenhuma operação empresarial ativa."};if(state.assigned.includes(k))state.assigned=state.assigned.filter(x=>x!==k);else state.assigned.push(k);save();return {ok:true}}
+ function validate(id,corridor,vehicle,free=false){const c=contracts.find(c=>c.id===id);if(!c||!state.name||free||state.completed.includes(id)||c.corridor!==corridor||!c.vehicles.includes(vehicle)||!state.assigned.includes(vehicle)||!fleet.owns(vehicle))return null;return c}
+ function start(id,corridor,vehicle){const c=validate(id,corridor,vehicle);if(job||!c)return false;job={id:c.id,vehicle,expenses:0,bonus:c.bonus};return true}
+ function expense(n){if(!job)return;const amount=money(n);job.expenses+=amount;state.expenses+=amount}
+ function finish(reward){if(!job||state.completed.includes(job.id))return null;const j=job;job=null;const base=money(reward);state.completed.push(j.id);state.revenue+=base+j.bonus;state.bonus+=j.bonus;wallet.money+=j.bonus;state.history.unshift({...j,reward:base,status:"completed"});state.history=state.history.slice(0,30);save();return j}
+ function abort(){if(!job)return;state.history.unshift({...job,bonus:0,reward:0,status:"abandoned"});state.history=state.history.slice(0,30);job=null;save()}
+ function snapshot(){return {...state,assigned:[...state.assigned],completed:[...state.completed],history:state.history.map(x=>({...x})),job:job?{...job}:null,contracts:contracts.map(c=>({...c,vehicles:[...c.vehicles],done:state.completed.includes(c.id)}))}}
+ return {register,assign,validate,start,expense,finish,abort,snapshot}
+}
+function mount(company,opts){const $=id=>document.getElementById(id),dialog=$("companyDialog"),el=(tag,t)=>{const n=document.createElement(tag);n.textContent=t;return n},brl=n=>n.toLocaleString("pt-BR",{style:"currency",currency:"BRL",maximumFractionDigits:0});
+ function render(){const s=company.snapshot(),busy=opts.active();$("companyRegistration").hidden=!!s.name;$("companyName").textContent=s.name||"Empresa ainda não criada";$("companyTotals").textContent="Receitas "+brl(s.revenue)+" · despesas "+brl(s.expenses)+" · resultado "+brl(s.revenue-s.expenses);$("companyProgress").textContent=s.completed.length+"/"+contracts.length+" contratos concluídos"+(s.job?" · contrato em andamento":"");const list=$("companyFleet");list.replaceChildren();for(const [k,name] of Object.entries(opts.names)){const b=el("button",name+(s.assigned.includes(k)?" · vinculado":" · vincular"));b.type="button";b.dataset.companyVehicle=k;b.disabled=busy||!s.name||!opts.owns(k);b.onclick=()=>{if(!opts.active()){company.assign(k);render()}};list.append(b)}const board=$("companyContracts");board.replaceChildren();for(const c of s.contracts){const box=el("section","");box.className="fleet-card";box.append(el("h3",c.name),el("small",opts.corridors[c.corridor]+" · bônus "+brl(c.bonus)));const compatible=s.assigned.filter(k=>c.vehicles.includes(k)&&opts.owns(k));const select=document.createElement("select");select.setAttribute("aria-label","Veículo para "+c.name);for(const k of compatible){const o=el("option",opts.names[k]);o.value=k;select.append(o)}const b=el("button",c.done?"Concluído":"Preparar contrato");b.type="button";b.dataset.contract=c.id;b.disabled=busy||!s.name||c.done||!compatible.length;b.onclick=()=>{if(!opts.active()&&company.validate(c.id,c.corridor,select.value)){dialog.close();opts.prepare(c,select.value)}};box.append(select,b);board.append(box)}const history=$("companyHistory");history.replaceChildren();for(const x of s.history){history.append(el("li",(contracts.find(c=>c.id===x.id)?.name||x.id)+" · "+(x.status==="completed"?"Concluído":"Interrompido")+" · "+brl(x.reward+x.bonus-x.expenses)))}if(!s.history.length)history.append(el("li","Nenhum contrato registrado."));}
+ function open(){opts.clear();render();if(!dialog.open)dialog.showModal()}
+ $("companyOpen").onclick=$("companyGarage").onclick=open;$("companyClose").onclick=()=>{opts.clear();dialog.close();opts.focus()};$("companyCreate").onclick=()=>{if(opts.active())return;const r=company.register($("companyInput").value);$("companyStatus").textContent=r.message;render()};return {open,render}
+}
+const api={contracts,create,mount};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaCompany=api;
+})(typeof window!=="undefined"?window:globalThis);
