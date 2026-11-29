@@ -11,7 +11,7 @@ function evaluate(o){const p=profiles[o.key]||profiles.hatch,m=Math.max(1,o.mass
  const tireCap=(braking?limit*Math.max(.55,brakeShare):budget*driveShare),tire=clamp(requested,-tireCap,tireCap);let accel=tire+gravity-drag;if(braking&&v!==0&&Math.sign(v+accel*o.dt)!==Math.sign(v))accel=-v/o.dt;if(o.brake&&abs<.03&&Math.abs(gravity)<=limit)accel=-v/o.dt;else if(!o.throttle&&!o.reverse&&abs<.03&&Math.abs(gravity)<p.rolling*G)accel=0;
  const lateralCap=Math.sqrt(Math.max(0,limit*limit-tire*tire)),actualAy=clamp(ay,-lateralCap,lateralCap),yawRate=abs>.2?clamp(v*curvature,-lateralCap/abs,lateralCap/abs):0,normalLoads=loads(o.key,m,tire,actualAy,grade),usage=Math.hypot(tire,ay)/Math.max(.01,limit),roll=o.key==="moto"?-Math.atan(actualAy/G):clamp(-actualAy*p.cg/G*.11,-.13,.13),pitch=clamp(-tire*p.cg/G*.09,-.10,.10);
  const decel=Math.max(.1,mu*normal*Math.max(.55,brakeShare)+G*grade/Math.sqrt(1+grade*grade)),stopping=abs*.9+abs*abs/(2*decel);
- return {accel,mu,grip:mu/.86,limit,ay,actualAy,yawRate,usage,roll,pitch,loads:normalLoads,stopping,warning:usage>=1?"limit":usage>=.8?"attention":"normal",lateralScale:Math.abs(ay)>.001?Math.min(1,lateralCap/Math.abs(ay)):1}
+ return {accel:accel===0?0:accel,mu,grip:mu/.86,limit,ay,actualAy,yawRate,usage,roll,pitch,loads:normalLoads,stopping,warning:usage>=1?"limit":usage>=.8?"attention":"normal",lateralScale:Math.abs(ay)>.001?Math.min(1,lateralCap/Math.abs(ay)):1}
 }
 const api={profiles,surface,loads,evaluate};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaDynamics=api;
 })(typeof window!=="undefined"?window:globalThis);
