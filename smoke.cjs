@@ -195,6 +195,14 @@ const { chromium } = require('playwright');
   await page.screenshot({path:'rotabr-incident-smoke.png'});console.log('PASS: incident activation, GPS and digital dashboard in a controlled road scenario');
   }
 
+  // The four-lane circuit is isolated from real OSM routes.
+  await page.locator('#settingsOpen').click();await page.locator('#stopMission').click();
+  await page.locator('#playMode').selectOption('delivery');await page.locator('#companyContract').selectOption('');
+  await page.locator('#corridor').selectOption('highway');await page.locator('#vehicle').selectOption('hatch');await page.locator('#worldMode').selectOption('local');await page.locator('#guidedMode').check();await page.locator('#start').click();
+  await page.waitForFunction(()=>{const s=window.RotaDebug.snapshot();return s.active&&s.roadHalfWidth===7.2&&!document.getElementById('garage').open&&new Set(s.traffic.map(c=>c.lane)).size===4},{},{timeout:60000});
+  await page.keyboard.down('w');await page.waitForFunction(()=>window.RotaDebug.snapshot().player.speed>5,{},{timeout:30000});await page.keyboard.down('d');
+  await page.waitForFunction(()=>window.RotaDebug.snapshot().player.offset>3.7,{},{timeout:30000});await page.keyboard.up('d');await page.keyboard.up('w');
+  console.log('PASS: four-lane training route, traffic allocation and manual lane change');
   await page.close();
   const phone=await browser.newContext({viewport:{width:390,height:844},deviceScaleFactor:2,isMobile:true,hasTouch:true});const mobile=await phone.newPage(),mobileErrors=[];mobile.on('pageerror',e=>mobileErrors.push(e.message));
   await mobile.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
