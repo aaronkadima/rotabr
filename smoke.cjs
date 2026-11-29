@@ -19,6 +19,10 @@ const { chromium } = require('playwright');
   for(const c of state.traffic){if(c.scale.some(x=>Math.abs(x-1)>1e-6)||c.position.some(x=>!Number.isFinite(x)))throw Error('Invalid AI transform: '+c.id)}
   for(const d of [-1,1]){const lane=state.traffic.filter(c=>c.dir===d&&!c.waiting).sort((a,b)=>a.s-b.s);for(let i=1;i<lane.length;i++)if(lane[i].s-lane[i-1].s<(lane[i].l+lane[i-1].l)/2-.01)throw Error('Traffic overlap')}
   console.log('PASS: assisted progress, lane bounds, AI transforms and spacing',JSON.stringify(state.player));
+  if(!['radar','fuel','policepost','cyclist','scooter','pedestrian'].every(k=>state.life.some(a=>a.kind===k)))throw Error('Missing simulated life actor');
+  await page.locator('#pauseGame').click();const frozen=await page.evaluate(()=>window.RotaDebug.snapshot());await page.waitForTimeout(700);const still=await page.evaluate(()=>window.RotaDebug.snapshot());if(!still.paused||still.player.s!==frozen.player.s)throw Error('Pause did not freeze simulation');
+  await page.locator('#pauseGame').click();await page.locator('#camera').click();if(!await page.locator('#cockpit').isVisible())throw Error('Cockpit not visible');await page.locator('#camera').click();await page.locator('#camera').click();
+  console.log('PASS: simulated life, pause and cockpit');
   if(state.rules.length<5||!Number.isFinite(state.bank)||Math.abs(state.bank)>.05001)throw Error('Training rules or road banking missing');
   if(!await page.locator('#roadLesson').textContent()||!await page.locator('#limitSource').textContent())throw Error('Driving instruction HUD missing');
   await page.screenshot({path:'rotabr-smoke.png'});
