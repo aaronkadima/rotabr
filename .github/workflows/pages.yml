@@ -69,9 +69,6 @@ jobs:
           node --check site/dev/geomap.js
           node development/rules.test.cjs
       - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: site
       - name: Install browser smoke test dependencies
         run: |
           cd development
@@ -82,10 +79,14 @@ jobs:
           python3 -m http.server 8080 --bind 127.0.0.1 --directory site &
           cd development
           node smoke.cjs
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+          path: site
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: rotabr-browser-smoke
+          name: rotabr-browser-smoke-${{ github.run_attempt }}
           path: |
             development/rotabr-smoke.png
             development/rotabr-geo-smoke.png
@@ -101,3 +102,5 @@ jobs:
       - name: Publish DEV and PROD
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
