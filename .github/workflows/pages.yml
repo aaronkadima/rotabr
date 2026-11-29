@@ -38,12 +38,45 @@ jobs:
         run: |
           mkdir -p site/dev
           cp production/{index.html,style.css,game.js} site/
-          cp development/{index.html,style.css,game.js} site/dev/
+          cp development/{index.html,style.css,game.js,infra.js} site/dev/
           touch site/.nojekyll
+      - name: Bundle local runtime assets
+        run: |
+          mkdir -p site/dev/vendor
+          cd site/dev/vendor
+          get() { curl --fail --location --retry 2 --connect-timeout 10 --max-time 60 "$1" -o "$2"; }
+          get https://cdn.babylonjs.com/babylon.js babylon.js
+          get https://cdn.babylonjs.com/loaders/babylonjs.loaders.min.js babylonjs.loaders.min.js
+          get https://cdn.babylonjs.com/serializers/babylonjs.serializers.min.js babylonjs.serializers.min.js
+          get https://cdn.babylonjs.com/havok/HavokPhysics_umd.js HavokPhysics_umd.js
+          get https://cdn.babylonjs.com/havok/HavokPhysics.wasm HavokPhysics.wasm
+          get https://unpkg.com/leaflet@1.9.4/dist/leaflet.js leaflet.js
+          get https://unpkg.com/leaflet@1.9.4/dist/leaflet.css leaflet.css
+          get https://assets.babylonjs.com/environments/environmentSpecular.env environmentSpecular.env || true
+          test -s babylon.js
+          test -s HavokPhysics.wasm
+      - name: Validate infrastructure script
+        run: node --check site/dev/infra.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
+      - name: Install browser smoke test dependencies
+        run: |
+          cd development
+          npm install --no-save playwright@1.51.1
+          npx playwright install --with-deps chromium
+      - name: Exercise offline training in Chromium
+        run: |
+          python3 -m http.server 8080 --bind 127.0.0.1 --directory site &
+          cd development
+          node smoke.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rotabr-browser-smoke
+          path: development/rotabr-smoke.png
+          if-no-files-found: ignore
   deploy:
     if: github.ref == 'refs/heads/main'
     needs: validate-and-build
