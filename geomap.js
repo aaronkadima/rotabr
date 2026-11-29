@@ -1,0 +1,75 @@
+/* ROTA BR 0.9 — geographical driving renderer (MapLibre 4.x + Three r160).
+   The game simulation remains authoritative; the map is its synchronized renderer. */
+(function(root){
+"use strict";
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const RAD=Math.PI/180;
+const COLORS={natural:{land:"#c6c9aa",green:"#79946d",water:"#739eae",road:"#777b7c",building:"#c3b9a7",sky:"#a6c4d6"},night:{land:"#282f34",green:"#354c40",water:"#233e50",road:"#777b87",building:"#535b66",sky:"#172635"},urban:{land:"#d6d1c5",green:"#9bac8f",water:"#80b5c8",road:"#99948d",building:"#c2b1a4",sky:"#b5cbd8"}};
+function mercatorFrame(T,M,anchor,altitude){const p=M.MercatorCoordinate.fromLngLat(anchor,altitude),k=p.meterInMercatorCoordinateUnits();return {p,k,matrix:new T.Matrix4().set(k,0,0,p.x,0,0,-k,p.y,0,k,0,p.z,0,0,0,1)}}
+function vehicle(T,v,color){
+ const g=new T.Group(),paint=new T.MeshStandardMaterial({color,metalness:.35,roughness:.34}),glass=new T.MeshStandardMaterial({color:0x233743,metalness:.25,roughness:.2}),tire=new T.MeshStandardMaterial({color:0x15181a,roughness:.9}),rim=new T.MeshStandardMaterial({color:0x9ba1a2,metalness:.7,roughness:.3}),tail=new T.MeshStandardMaterial({color:0x992322,emissive:0x771514,emissiveIntensity:.3}),head=new T.MeshStandardMaterial({color:0xffeed0,emissive:0xffe3a7,emissiveIntensity:.12}),trim=new T.MeshStandardMaterial({color:0x30363a,roughness:.75});
+ const part=(w,h,l,x,y,z,m)=>{const q=new T.Mesh(new T.BoxGeometry(w,h,l),m);q.position.set(x,y,z);g.add(q);return q};
+ const loft=(sections,material)=>{const pos=[],idx=[],N=8;for(let j=0;j<sections.length;j++){const [z,w,lo,hi]=sections[j],h=hi-lo;for(const [x,y] of [[-.82,0],[.82,0],[1,.22],[1,.72],[.76,1],[-.76,1],[-1,.72],[-1,.22]])pos.push(x*w/2,lo+y*h,z);if(j)for(let i=0;i<N;i++){let k=j*N+i,n=j*N+(i+1)%N;idx.push(k-N,k,n-N,n-N,k,n)}}for(let i=1;i<N-1;i++){idx.push(0,i,i+1);let k=(sections.length-1)*N;idx.push(k,k+i+1,k+i)}const geo=new T.BufferGeometry();geo.setAttribute("position",new T.Float32BufferAttribute(pos,3));geo.setIndex(idx);geo.computeVertexNormals();const mesh=new T.Mesh(geo,material);material.side=T.DoubleSide;g.add(mesh)};
+ const {w,l,h}=v,moto=v.key==="moto",truck=v.key==="truck",van=v.key==="van",pick=v.key==="pickup",r=clamp(h*.22,.27,.53),wheels=[];
+ if(moto){loft([[-.4,w*.3,h*.35,h*.55],[0,w*.64,h*.36,h*.72],[.44,w*.4,h*.36,h*.58]],paint);part(.18,.25,l*.66,0,h*.30,0,trim);part(.32,.11,.56,0,h*.58,-.28,trim);part(.52,.44,.51,0,h*.78,-.62,paint);part(w*.9,.04,.06,0,h*.86,.52,rim);part(.24,.14,.07,0,h*.65,l*.42,head);part(.23,.07,.05,0,h*.55,-l*.49,tail)}
+ else{
+ loft([[-l*.5,w*.8,h*.2,h*.44],[-l*.44,w*.96,h*.18,h*.52],[-l*.26,w,h*.17,h*.55],[l*.29,w,h*.17,h*.53],[l*.45,w*.96,h*.18,h*.46],[l*.5,w*.8,h*.22,h*.39]],paint);
+ const z0=truck?l*.12:van?-l*.45:pick?-l*.13:-l*.34,z1=truck?l*.46:van?l*.40:l*.28,r0=truck?l*.16:van?-l*.41:pick?-l*.08:-l*.26,r1=truck?l*.39:van?l*.30:l*.14,roof=truck?h*.78:h;
+ loft([[z0,w*.84,h*.47,h*.55],[r0,w*.82,h*.48,roof*.96],[r1,w*.81,h*.48,roof*.96],[z1,w*.83,h*.45,h*.50]],glass);
+ loft([[r0,w*.80,roof*.94,roof*.97],[r0+.08,w*.83,roof*.96,roof],[r1-.08,w*.81,roof*.96,roof],[r1,w*.78,roof*.94,roof*.97]],paint);
+ for(const sign of [-1,1]){part(w*.20,.10,.05,sign*w*.32,h*.40,l*.501,head);part(w*.20,.11,.05,sign*w*.32,h*.43,-l*.501,tail);part(.12,.1,.17,sign*w*.49,h*.61,l*.18,trim)}
+ part(w*.45,.13,.035,0,h*.30,l*.504,trim);part(w*.83,.09,.08,0,h*.22,-l*.49,trim);
+ if(truck)part(w*.95,h*.64,l*.60,0,h*.65,-l*.18,paint);
+ if(pick)part(w*.74,.06,l*.30,0,h*.48,-l*.31,trim);
+ }
+ for(const z of [-l*.31,l*.31])for(const side of (moto?[0]:[-1,1])){const pivot=new T.Group();pivot.position.set(side*w*.39,r,z);g.add(pivot);const spin=new T.Group();pivot.add(spin);const width=moto?.14:Math.min(.32,w*.15);for(const [radius,depth,m] of [[r,width,tire],[r*.68,width+.008,rim]]){const mesh=new T.Mesh(new T.CylinderGeometry(radius,radius,depth,20),m);mesh.rotation.z=Math.PI/2;spin.add(mesh)}wheels.push({pivot,spin,front:z>0})}
+ return {g,wheels,r,tail,head}
+}
+function create(opts){
+ const M=root.maplibregl,T=root.THREE;if(!M||!T)throw Error("Renderizador geográfico indisponível");
+ const host=opts.host;let map,disposed=false,ready=false,shown=false,failed=false,frameCount=0,terrainOn=true,buildingsOn=true,theme="natural",last=null,elapsed=0,mapLayer=null,models=new Map(),renderer,scene,camera,firstFrame=false,timeoutId,terrainSource=false,mapErrors=0,routeVisible=false;
+ const style=opts.style||"https://tiles.openfreemap.org/styles/liberty";
+ function status(s){opts.status(s)}
+ function fail(msg){if(failed||disposed)return;failed=true;ready=false;status(msg);opts.onFailure(msg)}
+ function lnglat(p){return [p.lon,p.lat]}
+ function height(p){try{const e=terrainOn?map.queryTerrainElevation(lnglat(p)):0;if(Number.isFinite(e))return e}catch{}return 0}
+ function themeApply(){if(!map||!ready)return;const C=COLORS[theme];for(const l of map.getStyle().layers||[]){const id=l.id.toLowerCase(),sl=l["source-layer"];try{
+ if(l.type==="background")map.setPaintProperty(l.id,"background-color",C.land);
+ else if(l.type==="fill"&&sl==="water")map.setPaintProperty(l.id,"fill-color",C.water);
+ else if(l.type==="fill"&&(sl==="landcover"||sl==="landuse"&&/park|grass|forest|wood|garden/.test(id)))map.setPaintProperty(l.id,"fill-color",C.green);
+ else if(l.type==="fill-extrusion"&&sl==="building"){map.setPaintProperty(l.id,"fill-extrusion-color",C.building);map.setLayoutProperty(l.id,"visibility",buildingsOn?"visible":"none")}
+ else if(l.type==="line"&&sl==="transportation"&&!/casing|rail|tunnel|ferry|path|bridge/.test(id)&&/road|motorway|trunk|primary|secondary|tertiary|street|minor|service/.test(id))map.setPaintProperty(l.id,"line-color",C.road);
+ else if(l.type==="symbol"&&/poi|shop|housenumber|transit|airport/.test(id))map.setLayoutProperty(l.id,"visibility","none");
+ }catch{}}
+ try{map.setLight({anchor:"map",color:theme==="night"?"#a3b5df":"#fff4dc",intensity:theme==="night"?.35:.65,position:[1.2,210,48]})}catch{}
+ if(scene){scene.children.filter(x=>x.isLight).forEach(x=>{x.intensity=x.isHemisphereLight?(theme==="night"?.48:1.6):(theme==="night"?.6:2.2)})}
+ host.style.background=C.sky;map.triggerRepaint();
+ }
+ function makeLayer(){return {id:"rotabr-vehicles",type:"custom",renderingMode:"3d",onAdd(m,gl){
+  scene=new T.Scene();camera=new T.Camera();const amb=new T.HemisphereLight(0xdce8ff,0x6f7066,1.6);scene.add(amb);const sun=new T.DirectionalLight(0xfff2d9,2.2);sun.position.set(-15,30,20);scene.add(sun);
+  renderer=new T.WebGLRenderer({canvas:m.getCanvas(),context:gl,antialias:true});renderer.autoClear=false;renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;
+ },render(gl,args){if(disposed||!shown||!last||!renderer)return;try{
+  const matrix=Array.isArray(args)||ArrayBuffer.isView(args)?args:args?.defaultProjectionData?.mainMatrix||args?.modelViewProjectionMatrix;
+  if(!matrix||matrix.length!==16)throw Error("Matriz de projeção inválida");
+  const anchor=last.player,baseHeight=height(anchor),frame=mercatorFrame(T,M,lnglat(anchor),baseHeight),seen=new Set();
+  for(const p of [anchor,...last.traffic]){if(p.waiting)continue;const mc=M.MercatorCoordinate.fromLngLat(lnglat(p),height(p)+.12),dx=(mc.x-frame.p.x)/frame.k,dz=-(mc.y-frame.p.y)/frame.k;if(Math.hypot(dx,dz)>650)continue;seen.add(p.id);let obj=models.get(p.id);if(!obj){obj=vehicle(T,p.spec,p.color);models.set(p.id,obj);scene.add(obj.g)}obj.g.visible=true;obj.g.position.set(dx,(mc.z-frame.p.z)/frame.k,dz);obj.g.rotation.set(p.pitch||0,p.yaw||0,p.roll||0,"YXZ");for(const w of obj.wheels){w.spin.rotation.x=p.distance/obj.r;w.pivot.rotation.y=w.front?(p.steer||0)*.3:0}obj.tail.emissiveIntensity=p.braking?1.8:.3;obj.head.emissiveIntensity=last.night?.95:.12}
+  for(const [id,obj] of models)if(!seen.has(id))obj.g.visible=false;
+  camera.projectionMatrix.copy(new T.Matrix4().fromArray(matrix).multiply(frame.matrix));camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();renderer.resetState();renderer.render(scene,camera);frameCount++;
+  if(!firstFrame){firstFrame=true;clearTimeout(timeoutId);opts.onReady();status("Mapa 3D ativo · relevo e OSM");}
+ }catch(e){fail("Mapa 3D: "+e.message)}},onRemove(){for(const o of models.values())o.g.traverse(x=>{x.geometry?.dispose();if(x.material)x.material.dispose()});models.clear();renderer?.dispose();renderer=null}}}
+ function load(){
+  if(disposed||ready)return;try{
+   const layers=map.getStyle().layers||[],src=Object.keys(map.getStyle().sources||{}).find(k=>map.getStyle().sources[k].type==="vector");
+   if(src&&!layers.some(l=>l.type==="fill-extrusion"&&l["source-layer"]==="building"))map.addLayer({id:"rotabr-buildings",type:"fill-extrusion",source:src,"source-layer":"building",minzoom:14,paint:{"fill-extrusion-color":"#c3b9a7","fill-extrusion-height":["coalesce",["to-number",["get","render_height"],8],8],"fill-extrusion-base":["coalesce",["to-number",["get","render_min_height"],0],0],"fill-extrusion-opacity":.96}});
+   if(!opts.noTerrain){map.addSource("rotabr-dem",{type:"raster-dem",tiles:["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],tileSize:256,maxzoom:14,encoding:"terrarium",attribution:"Terrain: AWS Open Data / Mapzen"});terrainSource=true;map.setTerrain({source:"rotabr-dem",exaggeration:1})}
+   map.addSource("rotabr-route",{type:"geojson",data:{type:"Feature",geometry:{type:"LineString",coordinates:opts.route},properties:{}}});map.addLayer({id:"rotabr-route",type:"line",source:"rotabr-route",layout:{visibility:routeVisible?"visible":"none","line-cap":"round","line-join":"round"},paint:{"line-color":"#f3b858","line-width":3,"line-opacity":.7}});
+   mapLayer=makeLayer();map.addLayer(mapLayer);ready=true;themeApply();map.triggerRepaint();
+  }catch(e){fail("Falha na composição do mapa: "+e.message)}
+ }
+ map=new M.Map({container:host,style,center:opts.route[0],zoom:19.6,pitch:72,bearing:0,maxPitch:80,maxZoom:22,interactive:false,attributionControl:true,antialias:true,fadeDuration:0,renderWorldCopies:false});
+ map.on("load",load);map.on("error",e=>{mapErrors++;if(!ready&&mapErrors>=2)fail("Mapa externo indisponível · cenário local")});map.on("webglcontextlost",()=>fail("Contexto WebGL cartográfico perdido"));
+ timeoutId=setTimeout(()=>{if(!firstFrame)fail("Mapa 3D demorou a carregar · cenário local")},18000);
+ return {update(snapshot,dt){if(disposed||failed)return;last=snapshot;elapsed+=dt;if(!shown||!ready||elapsed<.05)return;elapsed=0;const p=snapshot.player,look=snapshot.camera===2?0:snapshot.camera===1?8:20,bearing=p.yaw/RAD,lat=p.lat+Math.cos(p.yaw)*look/111132,lon=p.lon+Math.sin(p.yaw)*look/(111320*Math.cos(p.lat*RAD)),zoom=snapshot.camera===2?17.6:snapshot.camera===1?21:20,pitch=snapshot.camera===2?50:snapshot.camera===1?78:72;map.jumpTo({center:[lon,lat],bearing,pitch,zoom});map.triggerRepaint()},show(v){shown=v;if(v){map.resize();map.triggerRepaint()}},setTheme(t){if(COLORS[t]){theme=t;themeApply()}},setTerrain(v){terrainOn=v;if(ready&&terrainSource)map.setTerrain(v?{source:"rotabr-dem",exaggeration:1}:null)},setBuildings(v){buildingsOn=v;themeApply()},setRoute(v){routeVisible=v;if(ready&&map.getLayer("rotabr-route"))map.setLayoutProperty("rotabr-route","visibility",v?"visible":"none")},snapshot(){return {ready,shown,failed,frameCount,terrainOn,buildingsOn,theme,routeVisible,center:map.getCenter().toArray()}},dispose(){disposed=true;clearTimeout(timeoutId);map.remove();host.replaceChildren()}};
+}
+root.RotaGeo={create};
+})(window);
