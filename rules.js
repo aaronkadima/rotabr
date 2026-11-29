@@ -3,7 +3,7 @@
 "use strict";
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 function kmh(raw){if(typeof raw!=="string"&&typeof raw!=="number")return null;let m=String(raw).trim().match(/^(\d{1,3})(?:\s*km\/?h)?$/i);return m&&+m[1]>=5&&+m[1]<=140?+m[1]:null}
-function bank(k){return clamp(-k*1.25,-.05,.05)}
+function bank(k){return clamp(-k*1.25,-.05,.05)||0}
 function signalPhase(time,offset=0){const t=((time+offset)%36+36)%36;return t<18?"green":t<21?"amber":"red"}
 function trainingEvents(length){return [{id:"school",kind:"speed",s:length*.19,value:30},{id:"stop",kind:"stop",s:length*.32},{id:"traffic",kind:"signal",s:length*.54,offset:7},{id:"yield",kind:"yield",s:length*.70},{id:"end",kind:"speed",s:length*.82,value:50}].map(e=>({...e,source:"Circuito didático",dir:1,enforce:true}))}
 function speedAt(events,s,defaultLimit,dir=1){let e=events.filter(e=>e.kind==="speed"&&e.dir===dir&&(s-e.s)*dir>=0&&(e.end==null||(e.end-s)*dir>=0)).sort((a,b)=>dir*(b.s-a.s))[0];return e?{value:e.value,source:e.source}: {value:defaultLimit,source:"Limite didático"}}
