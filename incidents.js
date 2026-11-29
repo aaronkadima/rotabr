@@ -11,9 +11,9 @@ const parts={
  incidentBarrier:[["box",2.8,.16,.32,0,.65,0,"#eea445"],["box",2.8,.14,.32,0,1.05,0,"#f1d8a0"],...[-1.1,1.1].map(x=>["box",.18,1.17,.4,x,.585,0,"#555c60"]),...[-.85,0,.85].map(x=>["box",.34,.14,.035,x,1.05,-.18,"#d85f36"]),["box",.22,.17,.22,0,1.26,0,"#ffb43d","flash"]],
  incidentCar:[["box",1.78,.72,4.1,0,.66,0,"#b0b9bf"],["box",1.48,.64,2.1,0,1.24,-.18,"#415c6c"],["box",1.5,.12,2,0,1.6,-.18,"#b0b9bf"],...[-.68,.68].flatMap(x=>[["wheel",.62,.23,.62,x,.31,-1.32,"#25292c"],["wheel",.62,.23,.62,x,.31,1.32,"#25292c"],["box",.28,.12,.05,x,.78,-2.08,"#e69b35","flash"]])],
  incidentDebris:[["box",.95,.45,.8,0,.23,0,"#77604d"],["box",.55,.25,.7,.35,.15,.42,"#a08a70"],["box",.45,.18,.5,-.35,.10,-.34,"#51514b"]]};
-function create(length,{enabled=true,training=false}={}){
+function create(length,{enabled=true}={}){
  let clock=0;const events=enabled&&length>=500?definitions.map((d,i)=>({...d,id:"incident-"+i,s:Math.round(length*d.fraction),state:"pending",started:null,cleared:null})):[];let notices=[];
- function step(dt,player,traffic=[]){if(!Number.isFinite(dt)||dt<=0)return;clock+=dt;notices=[];for(const e of events){if(e.state==="pending"&&player.s>e.s+15){e.state="skipped";continue}if(e.state==="pending"&&e.s-player.s>=45&&e.s-player.s<=260&&!traffic.some(c=>!c.waiting&&Math.abs(c.s-e.s)<18&&c.dir===1)){e.state="active";e.started=clock;notices.push({...e})}if(e.state==="active"&&clock-e.started>=e.duration){e.state="cleared";e.cleared=clock;notices.push({...e})}}}
+ function step(dt,player,traffic=[]){if(!Number.isFinite(dt)||dt<=0)return;clock+=dt;notices=[];for(const e of events){if(e.state==="pending"&&player.s>e.s+15){e.state="skipped";continue}if(e.state==="pending"&&e.s-player.s>=45&&e.s-player.s<=260&&!traffic.some(c=>!c.waiting&&Math.abs(c.s-e.s)<18&&c.dir===1)){e.state="active";e.started=clock;notices.push({...e})}if(e.state==="active"&&clock-e.started>=e.duration){e.state="cleared";e.cleared=clock;notices.push({...e})}}return notices.slice()}
  function active(){return events.filter(e=>e.state==="active")}
  function nearby(s){return active().filter(e=>e.s>=s-12&&e.s-s<=400).sort((a,b)=>a.s-b.s)[0]||null}
  function barriers(){return active().filter(e=>e.block).map(e=>({s:e.s-3,dir:1,incident:true}))}
