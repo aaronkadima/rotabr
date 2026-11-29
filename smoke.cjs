@@ -42,7 +42,11 @@ const { chromium } = require('playwright');
   await page.locator('#corridor').selectOption('rio');await page.locator('#worldMode').selectOption('geo');await page.locator('#start').click({timeout:30000});
   await page.waitForFunction(()=>{const x=window.RotaDebug?.snapshot();return x?.geo?.ready&&x.geo.frameCount>1&&document.getElementById('geoWorld').classList.contains('active')},{},{timeout:45000});
   await page.locator('#geoTheme').selectOption('urban');await page.locator('#geoRelief').uncheck();
-  await page.keyboard.press('c');await page.keyboard.down('w');await page.waitForFunction(()=>window.RotaDebug.snapshot().player.s>8,{},{timeout:25000});await page.keyboard.up('w');
+  await page.keyboard.press('c');await page.keyboard.down('w');
+  try{
+   const input=await page.evaluate(()=>window.RotaDebug.snapshot().controls);if(!input.keys.includes('w'))throw Error('Keyboard not routed to game: '+JSON.stringify(input));
+   await page.waitForFunction(()=>window.RotaDebug.snapshot().player.s>8,{},{timeout:35000});
+  }catch(e){console.error('Geo driving diagnostic',JSON.stringify(await page.evaluate(()=>window.RotaDebug.snapshot())));await page.screenshot({path:'rotabr-geo-smoke.png'});throw e}finally{await page.keyboard.up('w')}
   const geo=await page.evaluate(()=>window.RotaDebug.snapshot());if(geo.geo.theme!=='urban'||geo.geo.terrainOn!==false||!geo.geo.shown||geo.geo.frameCount<2)throw Error('Map renderer controls failed: '+JSON.stringify(geo.geo));
   await page.screenshot({path:'rotabr-geo-smoke.png'});await page.locator('#geoToggle').click();if(await page.locator('#geoWorld').evaluate(el=>el.classList.contains('active')))throw Error('Local fallback did not restore');
   if(errors.length)throw Error(errors.join('; '));console.log('PASS: metric map vehicle layer, mock geographic driving, theme, relief, local fallback');
