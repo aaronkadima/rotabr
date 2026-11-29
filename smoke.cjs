@@ -91,5 +91,12 @@ const { chromium } = require('playwright');
   await page.screenshot({path:'rotabr-geo-smoke.png'});await page.locator('#geoToggle').click();if(await page.locator('#geoWorld').evaluate(el=>el.classList.contains('active')))throw Error('Local fallback did not restore');
   if(errors.length)throw Error(errors.join('; '));console.log('PASS: alternate route provider, metric map vehicle layer, mock geographic driving, theme, relief, local fallback');
   await page.locator('#menu').click();await page.locator('#corridor').selectOption('serra');await page.locator('#previewMap').click();await page.waitForFunction(()=>window.RotaDebug.snapshot().geo?.preview&&document.getElementById('geoWorld').classList.contains('active'),{},{timeout:30000});await page.locator('[data-geo-theme=night]').click();if((await page.evaluate(()=>window.RotaDebug.snapshot().geo.theme))!=='night')throw Error('Preview theme failed');console.log('PASS: independent geographic preview');
+  await page.goto('http://127.0.0.1:8080/dev/',{waitUntil:'domcontentloaded',timeout:45000});
+  await page.locator('#corridor').selectOption('ferry');await page.locator('#worldMode').selectOption('local');await page.locator('#start').click();
+  await page.waitForFunction(()=>window.RotaDebug.snapshot().active&&window.RotaDebug.snapshot().marine?.phase==='waiting'&&!document.getElementById('garage').open,{},{timeout:45000});
+  const port=await page.evaluate(()=>window.RotaDebug.snapshot());
+  if(!port.guided||port.roadSource.includes('Geometria OSM')||!['ferry','pier','container','portcrane','terminal'].every(k=>port.marineObjects.some(o=>o.kind===k)))throw Error('Maritime training assets or provenance missing');
+  await page.keyboard.press('c');await page.keyboard.down('w');try{await page.waitForFunction(s=>window.RotaDebug.snapshot().player.s>s+3,port.player.s,{timeout:25000})}finally{await page.keyboard.up('w')}
+  await page.screenshot({path:'rotabr-marine-smoke.png'});if(errors.length)throw Error(errors.join('; '));console.log('PASS: maritime training launch, port models and road approach');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exit(1)});
