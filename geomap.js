@@ -29,7 +29,7 @@ function lifeModel(T,kind){const g=new T.Group(),flash=[];for(const [shape,w,h,l
 function create(opts){
  const M=root.maplibregl,T=root.THREE;if(!M||!T)throw Error("Renderizador geográfico indisponível");
  const host=opts.host;let elevationAvailable=false;let map,disposed=false,ready=false,shown=false,failed=false,frameCount=0,terrainOn=true,exaggeration=1,buildingsOn=true,theme="natural",last=null,elapsed=0,mapLayer=null,models=new Map(),renderer,scene,camera,firstFrame=false,timeoutId,terrainSource=false,mapErrors=0,routeVisible=false;
- const style=opts.style||"https://tiles.openfreemap.org/styles/liberty";
+ let originalBuildings=[],protectedLayers=[],clearance={removed:0,kept:0,updates:0,mode:"initial"},clearanceElapsed=0,previousPosition=null,lastCameraPath=[];const style=opts.style||"https://tiles.openfreemap.org/styles/liberty";
  function status(s){opts.status(s)}
  function fail(msg){if(failed||disposed)return;failed=true;ready=false;status(msg);setTimeout(()=>{if(!disposed)opts.onFailure(msg)},0)}
  function lnglat(p){return [p.lon,p.lat]}
@@ -38,7 +38,7 @@ function create(opts){
  if(l.type==="background")map.setPaintProperty(l.id,"background-color",C.land);
  else if(l.type==="fill"&&(sl==="water"||/water/.test(id)))map.setPaintProperty(l.id,"fill-color",C.water);
  else if(l.type==="fill"&&(sl==="landcover"||sl==="landuse"&&/park|grass|forest|wood|garden/.test(id)))map.setPaintProperty(l.id,"fill-color",C.green);
- else if(l.type==="fill-extrusion"&&(sl==="building"||/building/.test(id))){map.setPaintProperty(l.id,"fill-extrusion-color",C.building);map.setLayoutProperty(l.id,"visibility",buildingsOn?"visible":"none")}
+ else if(l.type==="fill-extrusion"&&(sl==="building"||/building/.test(id))){map.setPaintProperty(l.id,"fill-extrusion-color",C.building);map.setLayoutProperty(l.id,"visibility",buildingsOn&&(opts.preview||last?.camera===2||l.id==="rotabr-protected-buildings")&&!(l.id==="rotabr-protected-buildings"&&(opts.preview||last?.camera===2))?"visible":"none")}
  else if(l.type==="line"&&sl==="transportation"&&!/casing|rail|tunnel|ferry|path|bridge/.test(id)&&/road|motorway|trunk|primary|secondary|tertiary|street|minor|service/.test(id))map.setPaintProperty(l.id,"line-color",C.road);
  else if(l.type==="symbol"&&/poi|shop|housenumber|transit|airport/.test(id))map.setLayoutProperty(l.id,"visibility","none");
  }catch{}}
@@ -46,7 +46,31 @@ function create(opts){
  if(scene){scene.children.filter(x=>x.isLight).forEach(x=>{x.intensity=x.isHemisphereLight?(theme==="night"?.48:1.6):(theme==="night"?.6:2.2)})}
  host.style.background=C.sky;map.triggerRepaint();
  }
- function makeLayer(){return {id:"rotabr-vehicles",type:"custom",renderingMode:"3d",onAdd(m,gl){
+ function setBuildingVisibility(mode){
+ const protectedMode=!opts.preview&&mode!==2;for(const l of originalBuildings){if(map.getLayer(l.id))map.setLayoutProperty(l.id,"visibility",buildingsOn&&!protectedMode?"visible":"none")}
+ if(map.getLayer("rotabr-protected-buildings"))map.setLayoutProperty("rotabr-protected-buildings","visibility",buildingsOn&&protectedMode?"visible":"none");
+ clearance.mode=protectedMode?"protected":"panoramic";
+}
+function refreshClearance(snapshot,dt,force=false){
+ if(opts.preview||!root.RotaClearance||!map.getSource("rotabr-protected-footprints"))return;
+ clearanceElapsed+=dt;if(snapshot.camera===2){if(clearance.mode!=="panoramic")setBuildingVisibility(2);return}
+ if(clearance.mode!=="protected"){setBuildingVisibility(snapshot.camera);force=true}
+ const p=snapshot.player,origin=[p.lon,p.lat],moved=previousPosition?Math.hypot((origin[0]-previousPosition[0])*111320*Math.cos(p.lat*RAD),(origin[1]-previousPosition[1])*111132):Infinity;
+ if(!force&&clearanceElapsed<.45&&moved<4)return;
+ clearanceElapsed=0;previousPosition=origin;let features=[],queried=new Set();
+ for(const l of originalBuildings){const key=l.source+":"+(l["source-layer"]||"");if(queried.has(key))continue;queried.add(key);try{features.push(...map.querySourceFeatures(l.source,l["source-layer"]?{sourceLayer:l["source-layer"]}:{}))}catch{}}
+ const result=root.RotaClearance.protect(features,origin,[snapshot.clearancePath||[],lastCameraPath],5.5);
+ map.getSource("rotabr-protected-footprints").setData(result.data);clearance={mode:"protected",removed:result.removed,kept:result.data.features.length,updates:clearance.updates+1};
+}
+function cameraFor(snapshot){
+ const p=snapshot.player,offset=(distance)=>[p.lon+Math.sin(p.yaw)*distance/(111320*Math.cos(p.lat*RAD)),p.lat+Math.cos(p.yaw)*distance/111132];
+ if(snapshot.camera===2){lastCameraPath=[];return {center:offset(0),bearing:p.yaw/RAD,pitch:50,zoom:17.6}}
+ const cockpit=snapshot.camera===1,eye=offset(cockpit?.05:-7.5),target=offset(cockpit?6.5:5),ground=height(p),eyeAltitude=ground+(cockpit?Math.max(1.25,p.spec.h*.82):4.3),targetAltitude=ground+.12;
+ lastCameraPath=[eye,offset(0),target];
+ try{if(typeof map.calculateCameraOptionsFromTo==="function"){const o=map.calculateCameraOptionsFromTo(eye,eyeAltitude,target,targetAltitude);if(Number.isFinite(o.zoom)&&Number.isFinite(o.pitch))return {...o,pitch:clamp(o.pitch,0,80),zoom:clamp(o.zoom,15,23.5)}}}catch{}
+ return {center:target,bearing:p.yaw/RAD,zoom:cockpit?22:20.5,pitch:cockpit?76:70}
+}
+function makeLayer(){return {id:"rotabr-vehicles",type:"custom",renderingMode:"3d",onAdd(m,gl){
   scene=new T.Scene();camera=new T.Camera();const amb=new T.HemisphereLight(0xdce8ff,0x6f7066,1.6);scene.add(amb);const sun=new T.DirectionalLight(0xfff2d9,2.2);sun.position.set(-15,30,20);scene.add(sun);
   renderer=new T.WebGLRenderer({canvas:m.getCanvas(),context:gl,antialias:true});renderer.autoClear=false;renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;
  },render(gl,args){if(disposed||!shown||!last||!renderer)return;try{
@@ -62,16 +86,17 @@ function create(opts){
   if(disposed||ready)return;try{
    const layers=map.getStyle().layers||[],src=Object.keys(map.getStyle().sources||{}).find(k=>map.getStyle().sources[k].type==="vector");
    if(src&&!layers.some(l=>l.type==="fill-extrusion"&&l["source-layer"]==="building"))map.addLayer({id:"rotabr-buildings",type:"fill-extrusion",source:src,"source-layer":"building",minzoom:14,paint:{"fill-extrusion-color":"#c3b9a7","fill-extrusion-height":["coalesce",["to-number",["get","render_height"],8],8],"fill-extrusion-base":["coalesce",["to-number",["get","render_min_height"],0],0],"fill-extrusion-opacity":.96}});
+   originalBuildings=(map.getStyle().layers||[]).filter(l=>l.type==="fill-extrusion"&&(l["source-layer"]==="building"||/building/.test(l.id)));if(!opts.preview){map.addSource("rotabr-protected-footprints",{type:"geojson",data:{type:"FeatureCollection",features:[]}});map.addLayer({id:"rotabr-protected-buildings",type:"fill-extrusion",source:"rotabr-protected-footprints",paint:{"fill-extrusion-color":COLORS[theme].building,"fill-extrusion-height":["get","height"],"fill-extrusion-base":["get","base"],"fill-extrusion-opacity":.96}});setBuildingVisibility(last?.camera||0)}
    if(!opts.noTerrain){map.addSource("rotabr-dem",{type:"raster-dem",tiles:["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],tileSize:256,maxzoom:14,encoding:"terrarium",attribution:"Terrain: AWS Open Data / Mapzen"});terrainSource=true;if(terrainOn)map.setTerrain({source:"rotabr-dem",exaggeration})}
    if(opts.roadSurface){map.addSource("rotabr-surface",{type:"geojson",data:opts.roadSurface});map.addLayer({id:"rotabr-road-surface",type:"fill",source:"rotabr-surface",paint:{"fill-color":"#50565a","fill-opacity":.94}});map.addSource("rotabr-lanes",{type:"geojson",data:opts.laneLines});map.addLayer({id:"rotabr-road-lanes",type:"line",source:"rotabr-lanes",paint:{"line-color":["get","color"],"line-width":1.8,"line-opacity":.95}})}
    map.addSource("rotabr-route",{type:"geojson",data:opts.route.length>=2?{type:"Feature",geometry:{type:"LineString",coordinates:opts.route},properties:{}}:{type:"FeatureCollection",features:[]}});map.addLayer({id:"rotabr-route",type:"line",source:"rotabr-route",layout:{visibility:routeVisible?"visible":"none","line-cap":"round","line-join":"round"},paint:{"line-color":"#f3b858","line-width":3,"line-opacity":.7}});
    map.addSource("rotabr-mission",{type:"geojson",data:{type:"FeatureCollection",features:(opts.points||[]).map(p=>({type:"Feature",geometry:{type:"Point",coordinates:p.coordinates},properties:{color:p.color,label:p.label}}))}});map.addLayer({id:"rotabr-mission",type:"circle",source:"rotabr-mission",paint:{"circle-radius":7,"circle-color":["get","color"],"circle-stroke-width":2,"circle-stroke-color":"#ffffff","circle-opacity":.92}});if(!opts.preview){mapLayer=makeLayer();map.addLayer(mapLayer)}ready=true;themeApply();if(opts.preview){firstFrame=true;clearTimeout(timeoutId);opts.onReady();status("Exploração 3D · sem rota de condução")}map.triggerRepaint();
   }catch(e){fail("Falha na composição do mapa: "+e.message)}
  }
- map=new M.Map({container:host,style,center:opts.center||opts.route[0],zoom:opts.preview?15.5:19.6,pitch:opts.preview?55:72,bearing:0,maxPitch:80,maxZoom:22,interactive:!!opts.preview,attributionControl:true,antialias:true,fadeDuration:0,renderWorldCopies:false});
+ map=new M.Map({container:host,style,center:opts.center||opts.route[0],zoom:opts.preview?15.5:19.6,pitch:opts.preview?55:72,bearing:0,maxPitch:80,maxZoom:24,interactive:!!opts.preview,attributionControl:true,antialias:true,fadeDuration:0,renderWorldCopies:false});
  map.on("load",load);map.on("error",e=>{mapErrors++;if(!ready&&mapErrors>=2)fail("Mapa externo indisponível · cenário local")});map.on("webglcontextlost",()=>fail("Contexto WebGL cartográfico perdido"));
  timeoutId=setTimeout(()=>{if(!firstFrame)fail("Mapa 3D demorou a carregar · cenário local")},18000);
- return {update(snapshot,dt){if(disposed||failed||opts.preview)return;last=snapshot;elapsed+=dt;if(!shown||!ready||elapsed<.05)return;elapsed=0;const p=snapshot.player,look=snapshot.camera===2?0:snapshot.camera===1?9:13,bearing=p.yaw/RAD,lat=p.lat+Math.cos(p.yaw)*look/111132,lon=p.lon+Math.sin(p.yaw)*look/(111320*Math.cos(p.lat*RAD)),zoom=snapshot.camera===2?17.6:snapshot.camera===1?22:20.5,pitch=snapshot.camera===2?50:snapshot.camera===1?79:73;map.jumpTo({center:[lon,lat],bearing,pitch,zoom});map.triggerRepaint();if(firstFrame&&frameCount%20<2)status("Mapa 3D · "+(terrainOn?(elevationAvailable?"relevo DEM ativo":"aguardando elevação"):"relevo desligado")+" · OSM")},show(v){shown=v;if(v){map.resize();map.triggerRepaint()}},setTheme(t){if(COLORS[t]){theme=t;themeApply()}},setTerrain(v){terrainOn=v;if(ready&&terrainSource)map.setTerrain(v?{source:"rotabr-dem",exaggeration}:null)},setExaggeration(v){exaggeration=clamp(Number(v)||1,.5,1.8);if(ready&&terrainSource&&terrainOn)map.setTerrain({source:"rotabr-dem",exaggeration})},setBuildings(v){buildingsOn=v;themeApply()},setRoute(v){routeVisible=v;if(ready&&map.getLayer("rotabr-route"))map.setLayoutProperty("rotabr-route","visibility",v?"visible":"none")},snapshot(){return {ready,shown,failed,preview:!!opts.preview,frameCount,elevationAvailable,terrainOn,exaggeration,buildingsOn,theme,routeVisible,center:map.getCenter().toArray()}},dispose(){disposed=true;clearTimeout(timeoutId);map.remove();host.replaceChildren()}};
+ return {update(snapshot,dt){if(disposed||failed||opts.preview)return;last=snapshot;elapsed+=dt;if(!shown||!ready||elapsed<.05)return;elapsed=0;const cameraOptions=cameraFor(snapshot);refreshClearance(snapshot,.05);map.jumpTo(cameraOptions);map.triggerRepaint();if(firstFrame&&frameCount%20<2)status("Mapa 3D · "+(terrainOn?(elevationAvailable?"relevo DEM ativo":"aguardando elevação"):"relevo desligado")+" · OSM"+(clearance.mode==="protected"?" · visão protegida":""))},show(v){shown=v;if(v){map.resize();map.triggerRepaint()}},setTheme(t){if(COLORS[t]){theme=t;themeApply()}},setTerrain(v){terrainOn=v;if(ready&&terrainSource)map.setTerrain(v?{source:"rotabr-dem",exaggeration}:null)},setExaggeration(v){exaggeration=clamp(Number(v)||1,.5,1.8);if(ready&&terrainSource&&terrainOn)map.setTerrain({source:"rotabr-dem",exaggeration})},setBuildings(v){buildingsOn=v;themeApply();if(ready)setBuildingVisibility(last?.camera||0)},setRoute(v){routeVisible=v;if(ready&&map.getLayer("rotabr-route"))map.setLayoutProperty("rotabr-route","visibility",v?"visible":"none")},snapshot(){return {ready,shown,failed,preview:!!opts.preview,frameCount,clearance:{...clearance},elevationAvailable,terrainOn,exaggeration,buildingsOn,theme,routeVisible,center:map.getCenter().toArray()}},dispose(){disposed=true;clearTimeout(timeoutId);map.remove();host.replaceChildren()}};
 }
 root.RotaGeo={create};
 })(window);
