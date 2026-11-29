@@ -1,0 +1,5 @@
+const assert=require('node:assert/strict'),V=require('./visuals.js');
+for(const kind of ['asphalt','grass','concrete','bark','leaf','facade']){const a=V.pixels(kind),b=V.pixels(kind),n=V.normalMap(a);assert.equal(a.data.length,256*256*4);assert.deepEqual(a.data,b.data);assert.equal(n.data.length,a.data.length);for(let i=3;i<n.data.length;i+=4)assert.equal(n.data[i],255);assert(a.data.some((v,i)=>i%4===0&&v!==a.data[0]));}
+assert.notDeepEqual(V.pixels('facade','night').data,V.pixels('facade','natural').data);
+assert.notDeepEqual(V.pixels('asphalt','night').data,V.pixels('asphalt','natural').data);
+const p=V.treeParts(123,8);assert.equal(p.length,6);assert.equal(p.filter(x=>x.shape==='crown').length,5);assert.deepEqual(p,V.treeParts(123,8));assert(p.every(x=>x.w>0&&x.h>0&&x.l>0));console.log('PASS: six deterministic textures, normal maps, theme variation and tree geometry');
