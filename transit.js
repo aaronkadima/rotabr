@@ -15,13 +15,33 @@ P.barrier=Array.from({length:7},(_,i)=>["box",.54,.13,.14,(i+.5)*.54,0,0,i%2?"#f
 P.zebra=Array.from({length:7},(_,i)=>["box",.48,.022,2.2,(i-3)*.98,.065,0,"#f3f0e5"]);
 P.metrodeck=[["box",3.7,.5,26,0,.1,0,"#858c8b"],...[-.75,.75].map(x=>["box",.10,.10,26,x,.42,0,"#666d72"]),["box",1.0,5.3,1.0,0,-2.8,0,"#999d96"]];
 P.busstop=[["box",3.6,.17,1.8,0,2.5,0,"#829eaa"],["box",.09,2.5,.09,-1.6,1.25,.68,"#808c8c"],["box",.09,2.5,.09,1.6,1.25,.68,"#808c8c"],["box",3.1,.12,.45,0,.48,.42,"#87918c"]];
+// Cross street vehicles use a separate, short metric trajectory.
+P.crosscar=[["box",1.8,.55,4.2,0,.65,0,"#567c99"],["box",1.55,.62,2.15,0,1.18,-.25,"#426174"],["box",1.5,.40,.06,0,1.23,.85,"#273b49"],["box",1.5,.40,.06,0,1.23,-1.35,"#273b49"],...[-.86,.86].flatMap(x=>[-1.28,1.28].map(z=>["wheel",.62,.22,.62,x,.32,z,"#272b30"]))];
+function junctionStep(e,clock,dt,occupants){
+ const t=((clock+e.signalOffset)%36+36)%36,red=t>=21;
+ e.phase=red||e.crossAge!==null?"closed":"open";
+ const occupied=occupants.some(p=>Math.abs(p.s-e.s)<(p.l||4)/2+6);
+ if(e.crossAge!==null){
+  e.crossAge+=dt;
+  if(e.crossAge>=7.5){e.crossAge=null;e.completed++;e.phase=red?"closed":"open"}
+ }
+ if(!red)e.served=false;
+ // Enter only during the early red interval, after the intersection clears.
+ if(red&&t>=22&&t<=26&&!occupied&&!e.served&&e.crossAge===null){e.crossAge=0;e.served=true}
+}
+function junctionCars(e){
+ if(e.crossAge===null)return [];
+ const x=-28+56*clamp(e.crossAge/7.5,0,1);
+ return [1,-1].map(dir=>({id:e.id+"-cross-"+dir,kind:"crosscar",s:e.s-dir*1.8,offset:dir*x,turn:dir*Math.PI/2,speed:56/7.5}));
+}
 function create(length,training,urban){
  const events=[],seen=new Set();let clock=0;
  function add(kind,s,id){if(seen.has(id)||s<35||s>length-35||events.some(e=>e.kind===kind&&Math.abs(e.s-s)<20))return;seen.add(id);events.push({id,kind,s,phase:"open",age:0,wait:5+events.length*6,source:training?"Circuito didático":"OSM · posição aproximada; operação simulada"})}
  if(training){add("rail",Math.min(125,length*.15),"training-rail");add("walk",Math.min(255,length*.3),"training-walk")}
+ function addJunction(s,id,signalOffset=0){if(seen.has(id)||s<40||s>length-40)return;seen.add(id);events.push({id,kind:"junction",s,signalOffset,phase:"open",age:0,crossAge:null,served:false,completed:0,source:"Cruzamento didático · semáforo coordenado"})}
  const busStops=urban?[Math.min(85,length*.08),length*.35,length*.65].filter(s=>s>25&&s<length-30):[];
  const metroAt=training?Math.min(390,length*.48):null;
- function step(dt,occupants){clock+=dt;for(const e of events){e.age+=dt;const occupied=occupants.some(p=>Math.abs(p.s-e.s)<(p.l||4)/2+5);
+ function step(dt,occupants){clock+=dt;for(const e of events){if(e.kind==="junction"){junctionStep(e,clock,dt,occupants);continue}e.age+=dt;const occupied=occupants.some(p=>Math.abs(p.s-e.s)<(p.l||4)/2+5);
  if(e.phase==="open"&&e.age>=e.wait){e.phase="warning";e.age=0}
  else if(e.phase==="warning"&&e.age>=4&&!occupied){e.phase="closed";e.age=0}
  else if(e.phase==="closed"&&e.age>=(e.kind==="rail"?15:8)){e.phase="opening";e.age=0}
@@ -29,13 +49,13 @@ function create(length,training,urban){
  }}
  function barriers(){return events.filter(e=>e.phase==="closed"||e.phase==="opening"||e.phase==="warning").flatMap(e=>[1,-1].map(dir=>({s:e.s-dir*6,dir,kind:e.kind,phase:e.phase})))}
  function stopPlayer(previous,next,vehicleLength){for(const e of events){if(e.phase==="open")continue;const margin=vehicleLength/2+6,lo=e.s-margin,hi=e.s+margin;if(previous<=lo&&next>lo)return lo;if(previous>=hi&&next<hi)return hi}return null}
- function snapshot(){let a=[];for(const e of events){const flash=Math.floor(clock*4)%2===0;if(e.kind==="rail"){a.push({id:e.id+"-track",kind:"railbed",s:e.s,offset:0});for(const side of [-1,1]){a.push({id:e.id+"-post"+side,kind:"gate",s:e.s-side*6,offset:side*3.9,flash:e.phase!=="open"&&flash});a.push({id:e.id+"-arm"+side,kind:"barrier",s:e.s-side*4,offset:side*3.9,turn:side===1?Math.PI:0,roll:e.phase==="open"?Math.PI/2:e.phase==="warning"?Math.max(0,Math.PI/2*(1-e.age/4)):e.phase==="opening"?Math.PI/2*clamp(e.age/2,0,1):0,lift:1.15})}
+ function snapshot(){let a=[];for(const e of events){const flash=Math.floor(clock*4)%2===0;if(e.kind==="junction"){a.push(...junctionCars(e));continue}if(e.kind==="rail"){a.push({id:e.id+"-track",kind:"railbed",s:e.s,offset:0});for(const side of [-1,1]){a.push({id:e.id+"-post"+side,kind:"gate",s:e.s-side*6,offset:side*3.9,flash:e.phase!=="open"&&flash});a.push({id:e.id+"-arm"+side,kind:"barrier",s:e.s-side*4,offset:side*3.9,turn:side===1?Math.PI:0,roll:e.phase==="open"?Math.PI/2:e.phase==="warning"?Math.max(0,Math.PI/2*(1-e.age/4)):e.phase==="opening"?Math.PI/2*clamp(e.age/2,0,1):0,lift:1.15})}
  if(e.phase==="closed"){const x=-65+e.age*13;for(let i=0;i<4;i++)a.push({id:e.id+"-train"+i,kind:"train",s:e.s,offset:x-i*15.2,turn:Math.PI/2})}}
  else {a.push({id:e.id+"-zebra",kind:"zebra",s:e.s,offset:0});if(e.phase==="closed")for(let i=0;i<3;i++)a.push({id:e.id+"-ped"+i,kind:"pedestrian",s:e.s+(i-1)*.6,offset:clamp(-5.5+e.age*1.5-i*.55,-5.5,5.5),turn:Math.PI/2})}}
  for(let i=0;i<busStops.length;i++)a.push({id:"busstop"+i,kind:"busstop",s:busStops[i],offset:6});
  if(metroAt!==null){for(let i=-2;i<=2;i++)a.push({id:"metrodeck"+i,kind:"metrodeck",s:metroAt+i*26,offset:13,lift:5.6});let s=metroAt-50+(clock*10)%100;for(let i=0;i<3;i++)a.push({id:"metro"+i,kind:"metro",s:clamp(s-i*15.2,0,length),offset:13,lift:6.0})}
  return a}
- return {events,busStops,step,barriers,stopPlayer,snapshot,add,near(s){return events.filter(e=>Math.abs(e.s-s)<110).sort((a,b)=>Math.abs(a.s-s)-Math.abs(b.s-s))[0]||null},get clock(){return clock}}
+ return {events,busStops,step,barriers,stopPlayer,snapshot,add,addJunction,near(s){return events.filter(e=>Math.abs(e.s-s)<110).sort((a,b)=>Math.abs(a.s-s)-Math.abs(b.s-s))[0]||null},get clock(){return clock}}
 }
 const api={parts:P,create};if(typeof module!=="undefined"&&module.exports)module.exports=api;else{root.RotaTransit=api;Object.assign(root.RotaLife.parts,P)}
 })(typeof window!=="undefined"?window:globalThis);

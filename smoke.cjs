@@ -37,7 +37,7 @@ const { chromium } = require('playwright');
   if(!state.transit||!state.transit.events.some(e=>e.kind==='rail')||!state.transit.events.some(e=>e.kind==='walk'))throw Error('Missing crossing simulation');
   if(!['railbed','gate','barrier','zebra','metro','metrodeck','busstop'].every(k=>state.transit.objects.some(o=>o.kind===k)))throw Error('Missing transit models');
   if(still.transit.clock!==frozen.transit.clock)throw Error('Transit clock advances during pause');
-  console.log('PASS: transit models and pause synchronization');
+  await page.evaluate(()=>{const J=window.RotaTransit.create(1200,false,false);J.addJunction(600,'test',0);for(let i=0;i<225;i++)J.step(.1,[]);if(J.snapshot().filter(x=>x.kind==='crosscar').length!==2||J.barriers().length!==2)throw Error('Cross street coordination failed');if(!window.RotaDebug.snapshot().transit.events.some(e=>e.kind==='junction'))throw Error('Training junction missing')});console.log('PASS: transit models, coordinated training junction and pause synchronization');
   if(state.rules.length<5||!Number.isFinite(state.bank)||Math.abs(state.bank)>.05001)throw Error('Training rules or road banking missing');
   if(!await page.locator('#roadLesson').textContent()||!await page.locator('#limitSource').textContent())throw Error('Driving instruction HUD missing');
   await page.screenshot({path:'rotabr-smoke.png'});

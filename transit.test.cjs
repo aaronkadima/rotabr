@@ -6,3 +6,11 @@ assert(sim.barriers().filter(x=>x.kind==='rail').length===2);sim.step(16,[]);ass
 const real=T.create(2000,false,true);assert.equal(real.events.length,0);real.add('rail',300,'osm:1');real.add('rail',305,'osm:2');assert.equal(real.events.length,1);
 const cars=[{id:1,s:40,lane:1.8,dir:1,l:4,w:1.8,speed:10,cruise:10,waiting:false},{id:2,s:70,lane:1.8,dir:1,l:4,w:1.8,speed:10,cruise:10,waiting:false}];const u=R.trafficPlan(cars,null,500,.1,()=>0,1,[{s:72,dir:1,carId:1}]);assert(u.find(c=>c.id===2).s>70);
 console.log('PASS: crossing occupancy, gates, bidirectional safety, metro and bus stop isolation');
+const j=T.create(1200,false,false);j.addJunction(600,'junction',0);const e=j.events[0];
+for(let i=0;i<220;i++)j.step(.1,[{s:600,l:4}]);assert.equal(e.crossAge,null);assert.equal(e.phase,'closed');
+j.step(.2,[]);assert.equal(e.crossAge,0);assert(j.snapshot().filter(o=>o.kind==='crosscar').length===2);
+assert.equal(j.barriers().filter(b=>b.kind==='junction').length,2);assert.equal(j.stopPlayer(590,600,4),592);
+let previous=j.snapshot().find(o=>o.kind==='crosscar').offset;j.step(1,[]);assert(j.snapshot().find(o=>o.kind==='crosscar').offset>previous);
+for(let i=0;i<70;i++)j.step(.1,[]);assert.equal(e.completed,1);assert.equal(j.snapshot().filter(o=>o.kind==='crosscar').length,0);
+for(let i=0;i<70;i++)j.step(.1,[]);assert.equal(e.phase,'open');assert.equal(j.barriers().length,0);
+console.log('PASS: coordinated cross traffic, occupied junction guard and bidirectional closure');
