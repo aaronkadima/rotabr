@@ -52,7 +52,7 @@ function guidedMove(state,control,dt,geometry,vehicle){
  let nv=clamp(speed+control.accel*dt,-5,cap);if(control.brake&&Math.abs(nv)<.18)nv=0;
  const lateral=clamp(control.steer,-1,1)*Math.min(3.2,Math.abs(nv)*.18);
  let nextOffset=clamp(offset+lateral*dt,-3.6+vehicle.w/2+.12,3.6-vehicle.w/2-.12);
- let ns=clamp(s+nv*dt/(Math.max(.55,1+curve*nextOffset)),0,geometry.length);
+ let ns=clamp(s+nv*dt/(Math.max(.55,1-curve*nextOffset)),0,geometry.length);
  if(ns===0||ns===geometry.length)nv=0;
  return {s:ns,offset:nextOffset,speed:nv}
 }
