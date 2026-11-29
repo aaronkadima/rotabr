@@ -79,6 +79,15 @@ jobs:
           node --check site/dev/life.js
           node development/life.test.cjs
           node development/rules.test.cjs
+      - name: Stamp exact build and version local browser assets
+        run: |
+          for pair in "production:site" "development:site/dev"; do
+            src="${pair%%:*}"
+            dst="${pair#*:}"
+            rev="$(git -C "$src" rev-parse --short=12 HEAD)"
+            node -e 'const fs=require("fs");const [dir,rev,run]=process.argv.slice(1);const p=dir+"/index.html";let h=fs.readFileSync(p,"utf8");h=h.replace(/(src|href)="(\.\/[^"?]+\.(?:js|css))"/g,(_,attr,url)=>attr+"=\""+url+"?build="+rev+"\"");h=h.replace("</head>","<meta name=\"rotabr-build\" content=\""+rev+"\"></head>");fs.writeFileSync(p,h);fs.writeFileSync(dir+"/build.json",JSON.stringify({revision:rev,run,version:(fs.readFileSync(dir+"/game.js","utf8").match(/ROTA BR ([0-9.]+)/)||[])[1]||"unknown"}));' "$dst" "$rev" "${{ github.run_id }}"
+          done
+          cat site/dev/build.json
       - uses: actions/configure-pages@v5
       - name: Install browser smoke test dependencies
         run: |
@@ -115,3 +124,12 @@ jobs:
         uses: actions/deploy-pages@v4
         with:
           artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Verify public DEV release metadata
+        run: |
+          for attempt in $(seq 1 12); do
+            if curl -fsSL --max-time 12 -H 'Cache-Control: no-cache' "https://aaronkadima.github.io/rotabr/dev/build.json?run=${{ github.run_id }}&attempt=$attempt" | jq -e --arg run '${{ github.run_id }}' '.run == $run' >/dev/null; then
+              echo 'Public DEV revision confirmed'; exit 0
+            fi
+            sleep 5
+          done
+          echo '::warning::Public DEV metadata not yet visible; deployment completed but CDN propagation is unconfirmed.'
