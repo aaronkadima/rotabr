@@ -38,7 +38,7 @@ jobs:
         run: |
           mkdir -p site/dev
           cp production/{index.html,style.css,game.js} site/
-          cp development/{index.html,style.css,game.js,infra.js} site/dev/
+          cp development/{index.html,style.css,game.js,infra.js,road.js} site/dev/
           touch site/.nojekyll
       - name: Bundle local runtime assets
         run: |
@@ -56,7 +56,10 @@ jobs:
           test -s babylon.js
           test -s HavokPhysics.wasm
       - name: Validate infrastructure script
-        run: node --check site/dev/infra.js
+        run: |
+          node --check site/dev/infra.js
+          node --check site/dev/road.js
+          node development/road.test.cjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
