@@ -115,7 +115,7 @@ jobs:
           cd development
           npm install --no-save playwright@1.51.1
           npx playwright install --with-deps chromium
-      - name: Exercise desktop and multitouch mobile driving in Chromium
+      - name: Exercise mobile and desktop driving after dialog close
         run: |
           python3 -m http.server 8080 --bind 127.0.0.1 --directory site &
           cd development
