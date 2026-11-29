@@ -8,9 +8,9 @@ function split(data,a,b,R){
  if((r.legs||[]).some(l=>(l.steps||[]).some(s=>s.mode==="ferry")))throw Error("O percurso contém travessia de balsa. Selecione outro itinerário rodoviário.");
  const coords=r.geometry.coordinates.map(p=>[p[1],p[0]]);if(coords.length<2||coords.some(p=>!p.every(Number.isFinite)||p[0]<-34||p[0]>6||p[1]<-74||p[1]>-28))throw Error("Geometria fora da faixa brasileira.");
  if(meters(coords[0],a)>800||meters(coords.at(-1),b)>800)throw Error("Extremidades incompatíveis.");
- let total=0,stages=[],start=0,len=0;
+ let total=0,stages=[],start=0,len=0;const cumulative=[0];for(let i=1;i<coords.length;i++){const d=meters(coords[i-1],coords[i]);if(d>6000)throw Error("Geometria descontínua.");cumulative.push(cumulative.at(-1)+d)}total=cumulative.at(-1);
  function add(end,d){const points=coords.slice(start,end+1),c={a:points[0],b:points.at(-1)},route={engine:"OSRM",distance:d,coords:points,steps:[],obtainedAt:new Date().toISOString()};R.validate(route,c);stages.push({a:c.a,b:c.b,distance:d,route});start=end;len=0}
- for(let i=1;i<coords.length;i++){const d=meters(coords[i-1],coords[i]);if(d>6000)throw Error("Geometria descontínua.");total+=d;len+=d;if(len>=TARGET&&i<coords.length-1){let rest=meters(coords[i],coords.at(-1));if(rest>=200)add(i,len)}}
+ for(let i=1;i<coords.length;i++){const d=meters(coords[i-1],coords[i]);if(d>6000)throw Error("Geometria descontínua.");len+=d;if(len>=TARGET&&i<coords.length-1&&total-cumulative[i]>=200)add(i,len)}
  if(len<200&&stages.length){const prev=stages.pop();start-=prev.route.coords.length-1;len+=prev.distance}
  add(coords.length-1,len);
  if(total>MAX||Math.abs(total-r.distance)>Math.max(500,r.distance*.16))throw Error("Distância rodoviária inconsistente.");
