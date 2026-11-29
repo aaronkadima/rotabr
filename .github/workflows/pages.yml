@@ -107,7 +107,7 @@ jobs:
           cd development
           npm install --no-save playwright@1.51.1
           npx playwright install --with-deps chromium
-      - name: Exercise offline training in Chromium
+      - name: Exercise training, cockpit motion and geographic driving in Chromium
         run: |
           python3 -m http.server 8080 --bind 127.0.0.1 --directory site &
           cd development
