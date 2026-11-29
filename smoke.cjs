@@ -113,5 +113,14 @@ const { chromium } = require('playwright');
   const custom=await page.evaluate(()=>window.RotaDebug.snapshot());if(Math.abs(custom.mission.a[0]+22.8998)>1e-6||Math.abs(custom.mission.b[1]+43.1057)>1e-6||custom.mission.reward<180)throw Error('Custom route endpoints or reward mismatch');
   await page.keyboard.press('c');await page.keyboard.down('w');try{await page.waitForFunction(s=>window.RotaDebug.snapshot().player.s>s+3,custom.player.s,{timeout:25000})}finally{await page.keyboard.up('w')}
   if(errors.length)throw Error(errors.join('; '));console.log('PASS: custom mission endpoint validation, capital search, map, swap, real route pipeline and driving');
+  // Distinct controlled atlas data, not claims about actual infrastructure.
+  await page.route('https://overpass-api.de/api/interpreter',route=>route.fulfill({json:{elements:[{type:'way',id:99901,center:{lat:-22.8998,lon:-43.19},tags:{name:'Ponte de teste',bridge:'yes',material:'concrete'}},{type:'way',id:99902,center:{lat:-22.9,lon:-43.19},tags:{name:'Viaduto de teste',bridge:'viaduct',highway:'primary'}},{type:'node',id:99903,lat:-22.901,lon:-43.19,tags:{name:'Estação de teste',railway:'station'}}]},headers:{'access-control-allow-origin':'*'}}));
+  await page.locator('#atlas').click();await page.waitForFunction(()=>window.RotaDebug.snapshot().atlas?.count===3,{},{timeout:25000});
+  await page.locator('#atlasCategory').selectOption('bridge');await page.waitForFunction(()=>window.RotaDebug.snapshot().atlas.filtered===1,{},{timeout:10000});await page.locator('.atlas-record').first().click();
+  if(!(await page.locator('#atlasDetail').textContent()).includes('Não confirmada'))throw Error('Missing maintenance provenance');
+  if(await page.locator('#atlasDetail a').getAttribute('href')!=='https://www.openstreetmap.org/way/99901')throw Error('OSM source link incorrect');
+  const download=page.waitForEvent('download');await page.locator('#atlasExport').click();const file=await download;if(file.suggestedFilename()!=='rotabr-atlas.geojson')throw Error('GeoJSON export unavailable');
+  await page.screenshot({path:'rotabr-atlas-smoke.png'});await page.locator('#closeBook').click();if(errors.length)throw Error(errors.join('; '));console.log('PASS: atlas regional inventory, category filter, source detail and GeoJSON download');
+  await page.locator('#menu').click();await page.locator('#atlasGarage').click();await page.waitForFunction(()=>document.getElementById('book').open,{},{timeout:10000});await page.locator('#closeBook').click();
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exit(1)});
