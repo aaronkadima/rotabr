@@ -30,5 +30,7 @@ function createToll(config=TOLL){const plaza={...TOLL,...config};const records=n
  function constrain(c,next){const r=record(c.id);if(!near(c))return next;if(r.lane!==null)next.offset=Math.max(r.lane-.6,Math.min(r.lane+.6,next.offset));const stop=boundary(c);if((next.s-stop)*c.dir>0&&(c.s-stop)*c.dir<=0&&(!r.paid||gates.get(lane(c))<.9)){next.s=stop;next.speed=0}return next}
  function snapshot(){return {s:plaza.s,total,receipts,playerPaid:!!records.get('player')?.paid,lanes:queues.map(q=>({...q,gate:gates.get(q.lane)}))}}
  return {step,manual,barriers,constrain,snapshot,reset}}
-const api={create,parts,TOLL,tollFee,tollLane,tollMode,createToll};if(typeof module!=="undefined"&&module.exports)module.exports=api;else{root.RotaServices=api;Object.assign(root.RotaLife.parts,parts)}
+function stationTariff(key,electric=false){let hash=0;for(const ch of String(key||"training"))hash=(hash*31+ch.charCodeAt(0))>>>0;return Math.round((electric?.8:2)*(.90+(hash%21)/100)*100)/100}
+function refill(level,target,tariff,balance){if(![level,target,tariff,balance].every(Number.isFinite)||level<0||level>100||target<0||target>100||tariff<=0||target<=level)return {ok:false,message:"Selecione uma recarga acima do nível atual."};const amount=Math.ceil((target-level)*tariff*100)/100;if(balance<amount)return {ok:false,message:"Saldo insuficiente para abastecer."};return {ok:true,amount,level:target,message:"Energia reposta (simulação)"}}
+const api={stationTariff,refill,create,parts,TOLL,tollFee,tollLane,tollMode,createToll};if(typeof module!=="undefined"&&module.exports)module.exports=api;else{root.RotaServices=api;Object.assign(root.RotaLife.parts,parts)}
 })(typeof window!=="undefined"?window:globalThis);
