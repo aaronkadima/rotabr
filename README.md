@@ -182,3 +182,7 @@ Ramal B recebe um veículo inicial dedicado e candidatos da pista principal (cot
 ## DEV 0.41 — dois desvios interconectados e GPS de tráfego
 
 O ramal A possui curva de retorno de 1450 a 1540 m e usa a faixa auxiliar da saída B até 1600 m para reincorporação manual. O grafo conecta os terminais posteriores e permite desvios sucessivos A/B; os custos de aproximação, pista principal e cada ramal são separados. GPS mostra segmentos cinza (sem amostras), verde (livre), amarelo (lento) e vermelho (fila/velocidade baixa), com tooltip de velocidade e fila simulada. A rota é atualizada quando muda a recomendação de desvio. A circulação autônoma dedicada continua no B; não há circuito físico fechado bidirecional nem dados reais. Testes adicionais de geometria, grafo e classes de congestionamento. PROD preservada.
+
+## DEV 0.42 — autonomia nos dois ramais e PMV
+
+A lógica de reincorporação autônoma foi generalizada aos ramais A e B, mantendo reserva de faixa e distância de segurança. O controlador processa candidatos a retorno por posição longitudinal, mede filas nos últimos 65 m e evita encaminhar novos veículos a retornos com dois ou mais parados. Dois painéis de mensagem variável 3D antes das saídas exibem advertências de fila, disponibilidade de desvio ou orientação normal; usam os mesmos indicadores simulados do GPS. O cockpit exibe velocidade por ramal. A circulação é unidirecional, didática e offline; circuito fechado completo e calibração real permanecem futuros. Testes de regressão e Chromium adicionados. PROD preservada.
