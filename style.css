@@ -175,3 +175,8 @@ body.economy #rain{animation-duration:.65s}body.economy #digitalDash{box-shadow:
  #digitalDash .dash-trip{grid-template-columns:1fr 1fr;gap:2px 4px}
  #digitalDash .dash-actions{flex-wrap:nowrap}
 }
+
+/* DEV 0.61 — profile-specific theme and live auxiliary data. */
+#digitalDash{--vehicle-accent:#78cdbb}#digitalDash[data-vehicle="van"]{--vehicle-accent:#7bd5e8}#digitalDash[data-vehicle="pickup"]{--vehicle-accent:#d5bb83}#digitalDash[data-vehicle="moto"]{--vehicle-accent:#91d5af}#digitalDash[data-vehicle="truck"]{--vehicle-accent:#e3b377}
+#digitalDash .dash-energy .bar i{background:var(--vehicle-accent)}#digitalDash #dashGear{color:var(--vehicle-accent)}#digitalDash #speed .speed-heading{border-bottom:1px solid color-mix(in srgb,var(--vehicle-accent) 40%,transparent);padding-bottom:2px}#digitalDash #dashSpecific{font-size:10px;line-height:1.15;color:var(--vehicle-accent);overflow-wrap:anywhere}#dashSpecific[data-level="attention"]{color:#f4d08b!important}#dashSpecific[data-level="limit"]{color:#ffad98!important}
+@media(max-width:760px),(pointer:coarse){#digitalDash #dashSpecific{font-size:8px;line-height:1.1}.drive-side{gap:2px}}@media(pointer:coarse) and (orientation:landscape){#digitalDash #dashSpecific{font-size:9px}}
