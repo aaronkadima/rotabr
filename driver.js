@@ -59,6 +59,7 @@ function hud(o={}){const kmh=Number.isFinite(o.speed)?Math.max(0,Math.round(Math
  else if(a?.level==='critical'||a?.level==='warning'){level=a.level;message=(level==='critical'?'FREIE · ':'ATENÇÃO · ')+(a.kind||'Obstáculo')+(Number.isFinite(a.gap)?' '+Math.round(a.gap)+' m':'')}
  else if(n?.status==='off-route'||n?.status==='wrong-way'){level='warning';message=n.text;symbol='!';distance='—'}
  else if(s.left?.level==='critical'||s.right?.level==='critical'||s.rear?.level==='critical'){level='warning';const side=s.left?.level==='critical'?'left':s.right?.level==='critical'?'right':'rear',v=s[side];message=(side==='rear'?'ATENÇÃO · traseira':v.blind?'PONTO CEGO · ':v.approach?'APROXIMAÇÃO · ':'ATENÇÃO · ')+(side==='left'?'esquerda':side==='right'?'direita':'')}
+ else if(o.lka?.mode==='correcting'){level='warning';message='LKA · CORREÇÃO DE FAIXA'}
  else if(s.lane){level='warning';message='Verifique a faixa · '+(s.lane==='left'?'esquerda':'direita')}
  else if(overspeed){level='warning';message='Acima do limite'}
  if(n?.status==='arrived'){symbol='●';distance='—'}
@@ -83,5 +84,21 @@ function emergencyBrake(o={}){
  else if(speed>=.35&&closing>.2&&(gap<=threshold+closing*.8||ttc!==null&&ttc<=3)){result.mode='warning'}
  return result;
 }
-const api={emergencyBrake,adaptiveCruise,hud,navigation,voiceGuide,trafficProfile,cruiseFactor,clock,front,surroundings,create,duration,arrival,alternatives};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaDriver=api;
+/* Lane keeping on marked, simulated lanes; driver steering has priority. */
+function laneKeep(o={}){
+ const offset=o.offset,width=o.width,speed=o.speed,centers=(o.centers||[]).filter(Number.isFinite),manual=Math.abs(Number(o.steer)||0)>.05||!!o.signal;
+ const out={model:'lka-v1',mode:!o.enabled?'off':'unavailable',center:null,error:null,clearance:null,command:0};
+ if(!o.enabled||!o.eligible||![offset,width,speed].every(Number.isFinite)||width<=0||speed<5||!centers.length)return out;
+ const center=centers.reduce((a,b)=>Math.abs(offset-b)<Math.abs(offset-a)?b:a),error=offset-center,clearance=1.8-width/2-Math.abs(error);
+ Object.assign(out,{center,error,clearance,mode:manual?'override':'ready'});
+ if(manual||Math.abs(error)>1.8)return out;
+ const velocity=Number(o.lateralVelocity)||0,predicted=error+velocity*.35,margin=Math.max(.12,1.8-width/2-.25);
+ if(Math.abs(error)<.08&&Math.abs(velocity)<.12)return out;
+ if(Math.abs(error)>=margin||Math.abs(predicted)>=margin){
+  const command=clamp(-.70*error-.28*velocity,-.42,.42);
+  if(Math.abs(command)>.025){out.mode='correcting';out.command=command}
+ }
+ return out;
+}
+const api={laneKeep,emergencyBrake,adaptiveCruise,hud,navigation,voiceGuide,trafficProfile,cruiseFactor,clock,front,surroundings,create,duration,arrival,alternatives};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaDriver=api;
 })(typeof window!=="undefined"?window:globalThis);
