@@ -9,7 +9,7 @@ const contracts=[
 {id:"training",name:"Distribuição local · treinamento",corridor:"training",vehicles:["hatch","moto","pickup","van","truck"],bonus:60}
 ];
 const money=n=>Number.isFinite(n)?Math.max(0,Math.min(n,1e12)):0;
-const categories={delivery:"Entregas",bonus:"Bônus de contrato",fine:"Multas",toll:"Pedágios",energy:"Energia / combustível",service:"Serviços rodoviários",vehicle:"Aquisição de veículos",maintenance:"Manutenção",hire:"Contratação",dispatch:"Despacho autônomo",staffRevenue:"Receita autônoma"};
+const categories={delivery:"Entregas",bonus:"Bônus de contrato",fine:"Multas",toll:"Pedágios",energy:"Energia / combustível",service:"Serviços rodoviários",vehicle:"Aquisição de veículos",vehicleSale:"Venda de veículos",installment:"Parcelas de financiamento",maintenance:"Manutenção",hire:"Contratação",dispatch:"Despacho autônomo",staffRevenue:"Receita autônoma"};
 function ledger(wallet,now=()=>Date.now()){
  const cents=n=>Number.isFinite(n)&&Math.abs(n)<=1e12?Math.round(n*100):0,valid=n=>Number.isSafeInteger(n)&&Math.abs(n)<=1e14,raw=wallet.economy||{},balance=cents(wallet.money);
  let state=raw.version===1&&valid(raw.opening)&&valid(raw.income)&&raw.income>=0&&valid(raw.expenses)&&raw.expenses>=0&&Number.isSafeInteger(raw.serial)&&raw.serial>=0?{version:1,opening:raw.opening,income:raw.income,expenses:raw.expenses,serial:raw.serial,entries:Array.isArray(raw.entries)?raw.entries.filter(e=>e&&valid(e.delta)&&valid(e.balance)&&Object.hasOwn(categories,e.category)&&Number.isSafeInteger(e.id)&&Number.isFinite(e.time)).slice(0,150):[]}: {version:1,opening:balance,income:0,expenses:0,serial:0,entries:[]};

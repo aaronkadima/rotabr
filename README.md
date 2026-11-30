@@ -338,3 +338,7 @@ Viagens rodoviárias até 1.500 km em etapas de aproximadamente 45 km, agora com
 ## DEV 0.80 — sistema econômico integrado
 
 Livro-caixa local em centavos inteiros com saldo de abertura migrado da carteira existente, receitas/despesas acumuladas e últimos 150 lançamentos categorizados. Entregas, bônus, multas, pedágios, combustível, serviços, veículos, manutenção, contratação, despacho e conclusão de operações autônomas usam o mesmo motor de movimentação. Extrato na garagem/configurações com filtro, saldo e conciliação. Mantém regras anteriores de saldo negativo nas despesas compulsórias e verificações de saldo nas compras. Dados históricos anteriores não são reconstruídos; sem banco remoto nem transações reais. Testes de persistência, lançamento e bônus. PROD preservada.
+
+## DEV 0.81 — mercado de veículos
+
+Compra de cinco categorias, novos e usados (exceto veículo inicial), revenda com depreciação por quilometragem e desgaste, financiamento didático de novos: entrada de 30%, acréscimo de 12% sobre principal, seis pagamentos manuais sem vencimentos/juros de mora. Veículos vinculados à empresa, em operação autônoma ou com dívida não podem ser vendidos. Lançamentos de venda e parcelas integrados ao extrato. Um exemplar de cada categoria, catálogo e valores fictícios, sem negociação real. PROD preservada.
