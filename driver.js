@@ -151,6 +151,7 @@ function adasPriority(o={}){
  if(o.control?.lkaBlocked)return {source:'lka',level:'warning',text:'LKA · correção bloqueada por veículo lateral',pan:0};
  if(o.control?.lateral==='lka')return {source:'lka',level:'warning',text:'LKA · correção lateral',pan:0};
  if(park?.visible&&park.level==='warning')return {source:'parking',level:'warning',text:'Estacionamento · atenção',pan:0};
+ if(park?.visible&&park.level==='info')return {source:'parking',level:'info',text:'Estacionamento · proximidade',pan:0};
  if(o.control?.longitudinal==='acc')return {source:'acc',level:'info',text:'ACC · controle longitudinal',pan:0};
  return {source:'none',level:'clear',text:'ADAS · monitoramento',pan:0};
 }
