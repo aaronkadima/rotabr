@@ -330,3 +330,7 @@ Consulta OSM regional de até 20 registros de corpos hídricos por zona, polígo
 ## DEV 0.78 — terminais de transporte
 
 Atlas e inventário do corredor ampliados para aeródromos, pistas, terminais/hangares, estações e terminais ferroviários de carga, portos e balsas. Metadados IATA/ICAO quando cadastrados, categorias modais, fonte e distância à referência geográfica. Consultas limitadas por zona, renderização local de pistas mapeadas quando afastadas da via e pequenos marcadores esquemáticos nos pontos/centros de terminais; não inventa plantas, equipamentos nem acessos. Geometrias cartográficas permanecem no MapLibre. Acessibilidade rodoviária, operação e horários reais não confirmados. Base de inventário para futura logística multimodal, não sistema de transporte aéreo/ferroviário operacional. PROD preservada.
+
+## DEV 0.79 — continuidade interestadual
+
+Viagens rodoviárias até 1.500 km em etapas de aproximadamente 45 km, agora com instruções de navegação OSRM associadas a cada trecho por posição, estimativa de duração e combustível (referência fictícia 10 km/L e R$ 6/L), distância concluída por etapas. Checkpoint local no início e conclusão de cada etapa, validação de geometria, sequência, energia e veículo na restauração. Retomada explícita pela garagem; trecho incompleto reinicia na origem com energia/proteção do checkpoint, não na posição exata. Apenas um checkpoint por dispositivo, sem sincronização remota e sujeito ao armazenamento do navegador. Não há roteamento marítimo nem confirmação de tarifas/tempos reais. PROD preservada.
