@@ -14,5 +14,21 @@ function create(length,training){
  function interact(s,speed,vehicle,cargo){const e=nearby(s,12);if(!e||!e.simulated)return null;if(speed>1)return {ok:false,message:"Imobilize o veículo para atendimento."};if(e.kind==="toll"){completed.add(e.id);return {ok:true,amount:e.fee,message:"Pedágio didático pago · R$ "+e.fee}}if(e.kind==="weigh"){const kg=vehicle.m+(cargo?(vehicle.l>7?3500:vehicle.l>5?450:80):0);completed.add(e.id);return {ok:true,amount:0,message:"Pesagem simulada · "+Math.round(kg)+" kg (estimativa)"}}return null}
  return {events,add,nearby,interact,snapshot(){return events.filter(e=>e.simulated).map(e=>({...e,done:completed.has(e.id)}))},get completed(){return [...completed]}}
 }
-const api={create,parts};if(typeof module!=="undefined"&&module.exports)module.exports=api;else{root.RotaServices=api;Object.assign(root.RotaLife.parts,parts)}
+const TOLL={s:750,approach:100,lanes:[-5.4,-1.8,1.8,5.4]};
+function tollFee(v){return v.w<=1?4:v.l>7||v.m>=5000?24:v.l>5?12:8}
+function tollLane(offset,dir=1){return dir*(Math.abs(offset)>=3.6?5.4:1.8)}
+function tollMode(lane){return Math.abs(lane)>3?'manual':'electronic'}
+function createToll(){const records=new Map(),gates=new Map(TOLL.lanes.map(l=>[l,0]));let total=0,receipts=0,queues=[];const record=(id)=>{if(!records.has(id))records.set(id,{paid:false,dwell:0,lane:null});return records.get(id)};
+ function boundary(c){return TOLL.s-c.dir*(c.l/2+1)}
+ function near(c){return (TOLL.s-c.s)*c.dir>=0&&(TOLL.s-c.s)*c.dir<=TOLL.approach}
+ function lane(c){const r=record(c.id);if(r.lane!==null)return r.lane;const l=tollLane(c.offset??c.lane,c.dir);if(near(c)&&Math.abs(c.s-TOLL.s)<=30)r.lane=l;return l}
+ function reset(id){records.delete(id)}
+ function charge(c,v){const r=record(c.id);if(r.paid)return null;r.paid=true;r.lane=lane(c);const amount=tollFee(v);total+=amount;receipts++;return {ok:true,amount,message:'Pedágio '+(tollMode(r.lane)==='manual'?'manual':'eletrônico')+' pago · R$ '+amount}}
+ function manual(c,v){if(!near(c)||Math.abs(c.s-boundary(c))>2.2)return null;const r=record(c.id);if(r.paid)return null;if(tollMode(lane(c))!=='manual')return {ok:false,message:'Faixa eletrônica · avance lentamente até a cancela.'};if(Math.abs(c.speed)>.28)return {ok:false,message:'Pare para pagar o pedágio manual.'};return charge(c,v)}
+ function step(dt,cars,player,vehicle){let receipt=null;const actors=[...cars.filter(c=>!c.waiting),...(player?[player]:[])];for(const c of cars)if(c.waiting)reset(c.id);for(const c of actors){if(!near(c)&&((TOLL.s-c.s)*c.dir)>TOLL.approach){const r=records.get(c.id);if(r&&!r.paid)reset(c.id)}if(near(c))lane(c)}queues=TOLL.lanes.map(l=>({lane:l,mode:tollMode(l),count:actors.filter(c=>near(c)&&lane(c)===l&&!record(c.id).paid&&Math.abs(c.speed)<3).length}));for(const l of TOLL.lanes){const candidates=actors.filter(c=>near(c)&&lane(c)===l).sort((a,b)=>Math.abs(TOLL.s-a.s)-Math.abs(TOLL.s-b.s));const front=candidates[0];if(front){const r=record(front.id),dist=Math.abs(front.s-boundary(front)),electronic=tollMode(l)==='electronic';if(!r.paid&&dist<=2.2&&Math.abs(front.speed)<=(electronic?8.33:.28)){r.dwell+=dt;if(front.id==='player'){if(electronic&&r.dwell>=.5)receipt=charge(front,vehicle)}else if(r.dwell>=(electronic?.7:3))r.paid=true}else if(!r.paid)r.dwell=0}const open=actors.some(c=>record(c.id).paid&&lane(c)===l&&Math.abs(c.s-TOLL.s)<c.l/2+5);const v=gates.get(l);gates.set(l,Math.max(0,Math.min(1,v+(open?1:-1)*dt*2)))}return receipt}
+ function barriers(cars){return cars.filter(c=>!c.waiting&&near(c)&&(!record(c.id).paid||gates.get(lane(c))<.9)).map(c=>({s:TOLL.s,dir:c.dir,carId:c.id,kind:'toll'}))}
+ function constrain(c,next){const r=record(c.id);if(!near(c))return next;if(r.lane!==null)next.offset=Math.max(r.lane-.6,Math.min(r.lane+.6,next.offset));const stop=boundary(c);if((next.s-stop)*c.dir>0&&(c.s-stop)*c.dir<=0&&(!r.paid||gates.get(lane(c))<.9)){next.s=stop;next.speed=0}return next}
+ function snapshot(){return {s:TOLL.s,total,receipts,playerPaid:!!records.get('player')?.paid,lanes:queues.map(q=>({...q,gate:gates.get(q.lane)}))}}
+ return {step,manual,barriers,constrain,snapshot,reset}}
+const api={create,parts,TOLL,tollFee,tollLane,tollMode,createToll};if(typeof module!=="undefined"&&module.exports)module.exports=api;else{root.RotaServices=api;Object.assign(root.RotaLife.parts,parts)}
 })(typeof window!=="undefined"?window:globalThis);
