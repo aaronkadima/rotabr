@@ -326,3 +326,7 @@ Posição solar aproximada com latitude/longitude, data e UTC; iluminação cont
 ## DEV 0.77 — hidrografia e travessias
 
 Consulta OSM regional de até 20 registros de corpos hídricos por zona, polígonos simples fechados triangulados, representação linear de rios/canais/córregos com largura cadastrada ou estimada, registro de litoral sem inventar polígonos oceânicos. Superfícies locais esquemáticas abaixo da pista, sem alterar colisão ou topografia. Ondulações animadas no canal didático da balsa, material de água dependente de vento, nebulosidade e iluminação, coloração de água cartográfica e contagem de tempo restante de travessia. Polígonos complexos/relações multipolígonos e batimetria não contemplados; travessia continua fictícia, não roteamento marítimo real. PROD preservada.
+
+## DEV 0.78 — terminais de transporte
+
+Atlas e inventário do corredor ampliados para aeródromos, pistas, terminais/hangares, estações e terminais ferroviários de carga, portos e balsas. Metadados IATA/ICAO quando cadastrados, categorias modais, fonte e distância à referência geográfica. Consultas limitadas por zona, renderização local de pistas mapeadas quando afastadas da via e pequenos marcadores esquemáticos nos pontos/centros de terminais; não inventa plantas, equipamentos nem acessos. Geometrias cartográficas permanecem no MapLibre. Acessibilidade rodoviária, operação e horários reais não confirmados. Base de inventário para futura logística multimodal, não sistema de transporte aéreo/ferroviário operacional. PROD preservada.
