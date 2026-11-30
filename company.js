@@ -9,14 +9,23 @@ const contracts=[
 {id:"training",name:"Distribuição local · treinamento",corridor:"training",vehicles:["hatch","moto","pickup","van","truck"],bonus:60}
 ];
 const money=n=>Number.isFinite(n)?Math.max(0,Math.min(n,1e12)):0;
-function create(wallet,fleet,save=()=>{}){
+const categories={delivery:"Entregas",bonus:"Bônus de contrato",fine:"Multas",toll:"Pedágios",energy:"Energia / combustível",service:"Serviços rodoviários",vehicle:"Aquisição de veículos",maintenance:"Manutenção",hire:"Contratação",dispatch:"Despacho autônomo",staffRevenue:"Receita autônoma"};
+function ledger(wallet,now=()=>Date.now()){
+ const cents=n=>Number.isFinite(n)&&Math.abs(n)<=1e12?Math.round(n*100):0,valid=n=>Number.isSafeInteger(n)&&Math.abs(n)<=1e14,raw=wallet.economy||{},balance=cents(wallet.money);
+ let state=raw.version===1&&valid(raw.opening)&&valid(raw.income)&&raw.income>=0&&valid(raw.expenses)&&raw.expenses>=0&&Number.isSafeInteger(raw.serial)&&raw.serial>=0?{version:1,opening:raw.opening,income:raw.income,expenses:raw.expenses,serial:raw.serial,entries:Array.isArray(raw.entries)?raw.entries.filter(e=>e&&valid(e.delta)&&valid(e.balance)&&Object.hasOwn(categories,e.category)&&Number.isSafeInteger(e.id)&&Number.isFinite(e.time)).slice(0,150):[]}: {version:1,opening:balance,income:0,expenses:0,serial:0,entries:[]};
+ if(state.opening+state.income-state.expenses!==balance)state={version:1,opening:balance,income:0,expenses:0,serial:0,entries:[]};wallet.money=balance/100;wallet.economy=state;
+ function post(category,delta,label=""){if(!Object.hasOwn(categories,category)||!Number.isFinite(delta)||Math.abs(delta)>1e9)throw Error("Movimento financeiro inválido");const d=cents(delta);if(!d)return wallet.money;const before=cents(wallet.money),expected=state.opening+state.income-state.expenses;if(before!==expected)throw Error("Saldo econômico não reconciliado");const next=before+d;if(!valid(next)||!valid(state.income+Math.max(0,d))||!valid(state.expenses+Math.max(0,-d)))throw Error("Limite financeiro");wallet.money=next/100;if(d>0)state.income+=d;else state.expenses-=d;state.entries.unshift({id:++state.serial,time:now(),category,label:String(label).slice(0,120),delta:d,balance:next});state.entries=state.entries.slice(0,150);return wallet.money}
+ function snapshot(){const balance=cents(wallet.money),expected=state.opening+state.income-state.expenses;return {opening:state.opening/100,income:state.income/100,expenses:state.expenses/100,net:(state.income-state.expenses)/100,balance:balance/100,reconciled:balance===expected,transactions:state.serial,entries:state.entries.map(e=>({...e,delta:e.delta/100,balance:e.balance/100}))}}
+ return {post,snapshot}
+}
+function create(wallet,fleet,save=()=>{},post=(category,delta)=>{wallet.money+=delta}){
  const raw=wallet.company||{},state={name:typeof raw.name==="string"?raw.name.slice(0,60):"",assigned:Array.isArray(raw.assigned)?[...new Set(raw.assigned.filter(k=>fleet.owns(k)))]:[],completed:Array.isArray(raw.completed)?[...new Set(raw.completed.filter(id=>contracts.some(c=>c.id===id)))]:[],revenue:money(raw.revenue),expenses:money(raw.expenses),bonus:money(raw.bonus),history:Array.isArray(raw.history)?raw.history.filter(r=>r&&typeof r.id==="string").slice(0,30):[]};wallet.company=state;let job=null;
  function register(name){name=String(name).trim().slice(0,60);if(name.length<3)return {ok:false,message:"Informe um nome com pelo menos três caracteres."};if(state.name)return {ok:false,message:"Empresa já cadastrada."};state.name=name;save();return {ok:true,message:"Empresa criada."}}
  function assign(k){if(!state.name||!fleet.owns(k)||job||wallet.staff?.jobs?.some(j=>j.vehicle===k))return {ok:false,message:"É necessário um veículo próprio e nenhuma operação empresarial ativa."};if(state.assigned.includes(k))state.assigned=state.assigned.filter(x=>x!==k);else state.assigned.push(k);save();return {ok:true}}
  function validate(id,corridor,vehicle,free=false){const c=contracts.find(c=>c.id===id);if(!c||!state.name||free||state.completed.includes(id)||c.corridor!==corridor||!c.vehicles.includes(vehicle)||!state.assigned.includes(vehicle)||!fleet.owns(vehicle))return null;return c}
  function start(id,corridor,vehicle){const c=validate(id,corridor,vehicle);if(job||!c)return false;job={id:c.id,vehicle,expenses:0,bonus:c.bonus};return true}
  function expense(n){if(!job)return;const amount=money(n);job.expenses+=amount;state.expenses+=amount}
- function finish(reward){if(!job||state.completed.includes(job.id))return null;const j=job;job=null;const base=money(reward);state.completed.push(j.id);state.revenue+=base+j.bonus;state.bonus+=j.bonus;wallet.money+=j.bonus;state.history.unshift({...j,reward:base,status:"completed"});state.history=state.history.slice(0,30);save();return j}
+ function finish(reward){if(!job||state.completed.includes(job.id))return null;const j=job;job=null;const base=money(reward);state.completed.push(j.id);state.revenue+=base+j.bonus;state.bonus+=j.bonus;post("bonus",j.bonus,j.id);state.history.unshift({...j,reward:base,status:"completed"});state.history=state.history.slice(0,30);save();return j}
  function abort(){if(!job)return;state.history.unshift({...job,bonus:0,reward:0,status:"abandoned"});state.history=state.history.slice(0,30);job=null;save()}
  function snapshot(){return {...state,assigned:[...state.assigned],completed:[...state.completed],history:state.history.map(x=>({...x})),job:job?{...job}:null,contracts:contracts.map(c=>({...c,vehicles:[...c.vehicles],done:state.completed.includes(c.id)}))}}
  return {register,assign,validate,start,expense,finish,abort,snapshot,staffExpense:n=>{state.expenses+=money(n)},staffRevenue:n=>{state.revenue+=money(n)}}
@@ -26,5 +35,5 @@ function mount(company,opts){const $=id=>document.getElementById(id),dialog=$("c
  function open(){opts.clear();render();if(!dialog.open)dialog.showModal()}
  $("companyOpen").onclick=$("companyGarage").onclick=open;$("companyClose").onclick=()=>{opts.clear();dialog.close();opts.focus()};$("companyCreate").onclick=()=>{if(opts.active())return;const r=company.register($("companyInput").value);$("companyStatus").textContent=r.message;render()};return {open,render}
 }
-const api={contracts,create,mount};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaCompany=api;
+const api={contracts,create,mount,ledger,categories};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaCompany=api;
 })(typeof window!=="undefined"?window:globalThis);

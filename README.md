@@ -334,3 +334,7 @@ Atlas e inventário do corredor ampliados para aeródromos, pistas, terminais/ha
 ## DEV 0.79 — continuidade interestadual
 
 Viagens rodoviárias até 1.500 km em etapas de aproximadamente 45 km, agora com instruções de navegação OSRM associadas a cada trecho por posição, estimativa de duração e combustível (referência fictícia 10 km/L e R$ 6/L), distância concluída por etapas. Checkpoint local no início e conclusão de cada etapa, validação de geometria, sequência, energia e veículo na restauração. Retomada explícita pela garagem; trecho incompleto reinicia na origem com energia/proteção do checkpoint, não na posição exata. Apenas um checkpoint por dispositivo, sem sincronização remota e sujeito ao armazenamento do navegador. Não há roteamento marítimo nem confirmação de tarifas/tempos reais. PROD preservada.
+
+## DEV 0.80 — sistema econômico integrado
+
+Livro-caixa local em centavos inteiros com saldo de abertura migrado da carteira existente, receitas/despesas acumuladas e últimos 150 lançamentos categorizados. Entregas, bônus, multas, pedágios, combustível, serviços, veículos, manutenção, contratação, despacho e conclusão de operações autônomas usam o mesmo motor de movimentação. Extrato na garagem/configurações com filtro, saldo e conciliação. Mantém regras anteriores de saldo negativo nas despesas compulsórias e verificações de saldo nas compras. Dados históricos anteriores não são reconstruídos; sem banco remoto nem transações reais. Testes de persistência, lançamento e bônus. PROD preservada.
