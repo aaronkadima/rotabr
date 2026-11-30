@@ -318,3 +318,7 @@ Seis perfis artísticos selecionáveis antes da missão: Amazônia, Cerrado, Caa
 ## DEV 0.75 — meteorologia dinâmica
 
 Tempo local Open-Meteo com fuso automático ou cenários didáticos selecionáveis (seco, chuva, tempestade, neblina). Modelo contínuo de umedecimento/secagem da pista, intensidade de chuva, nebulosidade e visibilidade aproximada; a aderência automática e AEB usam a umidade existente. Atualização por deslocamento de mais de 3 km ou falha, verificada a cada 180 s de simulação; dados anteriores são mantidos e rotulados se indisponíveis. Proteção contra respostas de consultas antigas. Efeitos visuais no mapa e cenário local. A visibilidade e a umidade são aproximações didáticas, vento informado sem modelo aerodinâmico dedicado, não previsão de condições reais de segurança rodoviária. PROD preservada.
+
+## DEV 0.76 — ciclo solar e iluminação
+
+Posição solar aproximada com latitude/longitude, data e UTC; iluminação contínua, sombras direcionais, matizes de crepúsculo e faróis automáticos considerando altitude solar, chuva/neblina e túneis didáticos. Hora real, ciclo acelerado e quatro horários solares selecionáveis. Postes com emissividade dinâmica apenas em circuitos fictícios; não representam iluminação pública cadastrada. MapLibre recebe intensidade e posição luminosa aproximadas, preservando tema noturno. Testes astronômicos aproximados e faróis. PROD preservada.

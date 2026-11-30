@@ -163,5 +163,15 @@ function weatherModel(w,source='Open-Meteo'){
 }
 function weatherPreset(mode,day=true){return weatherModel({...WEATHER_PRESETS[mode]||WEATHER_PRESETS.clear,is_day:day?1:0},'Cenário simulado')}
 function weatherTransition(state,target,dt){dt=clamp(Number(dt)||0,0,1);const approach=(a,b,tau)=>a+(b-a)*(1-Math.exp(-dt/tau));return {wet:approach(state.wet,target.wet,target.wet>state.wet?12:65),rain:approach(state.rain,target.rain,3),visibility:approach(state.visibility,target.visibility,5),cloud:approach(state.cloud,target.cloud,8)}}
-const api={weatherModel,weatherPreset,weatherTransition,coordinateADAS,adasPriority,parking,parkingMarkup,laneKeep,emergencyBrake,adaptiveCruise,hud,navigation,voiceGuide,trafficProfile,cruiseFactor,clock,front,surroundings,create,duration,arrival,alternatives};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaDriver=api;
+/* Approximate astronomical solar position using UTC, latitude and longitude. */
+function solarPosition(date,lat,lon){
+ const d=new Date(date),rad=Math.PI/180;if(!Number.isFinite(d.getTime())||!Number.isFinite(lat)||Math.abs(lat)>90||!Number.isFinite(lon)||Math.abs(lon)>180)throw Error('Posição solar inválida');
+ const day=(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate())-Date.UTC(d.getUTCFullYear(),0,1))/86400000+1,h=d.getUTCHours()+d.getUTCMinutes()/60+d.getUTCSeconds()/3600,g=2*Math.PI/365*(day-1+(h-12)/24);
+ const eq=229.18*(.000075+.001868*Math.cos(g)-.032077*Math.sin(g)-.014615*Math.cos(2*g)-.040849*Math.sin(2*g)),dec=.006918-.399912*Math.cos(g)+.070257*Math.sin(g)-.006758*Math.cos(2*g)+.000907*Math.sin(2*g)-.002697*Math.cos(3*g)+.00148*Math.sin(3*g),ha=((h*60+eq+4*lon)/4-180)*rad,L=lat*rad;
+ const east=-Math.cos(dec)*Math.sin(ha),north=Math.cos(L)*Math.sin(dec)-Math.sin(L)*Math.cos(dec)*Math.cos(ha),up=clamp(Math.sin(L)*Math.sin(dec)+Math.cos(L)*Math.cos(dec)*Math.cos(ha),-1,1),alt=Math.asin(up)/rad,az=(Math.atan2(east,north)/rad+360)%360,daylight=clamp((alt+8)/23,0,1);
+ return {altitude:alt,azimuth:az,east,north,up,daylight,phase:alt< -6?'Noite':alt<0?(east>=0?'Amanhecer':'Anoitecer'):alt<12?(east>=0?'Manhã':'Entardecer'):'Dia'};
+}
+function solarClock(base,elapsed,mode='real',lon=0){const d=new Date(base);if(mode==='real')return d;if(mode==='cycle')return new Date(d.getTime()+Math.max(0,elapsed||0)*119000);const hours={dawn:6,day:12,dusk:18,night:0};if(!(mode in hours))return d;d.setUTCHours(0,0,0,0);return new Date(d.getTime()+(hours[mode]-lon/15)*3600000)}
+function autoHeadlights(mode,solar,weather,tunnel=false){return mode==='on'||mode==='auto'&&(!!tunnel||!solar||solar.altitude<8||(weather?.visibility??5000)<1000||(weather?.rain??0)>.25)}
+const api={solarPosition,solarClock,autoHeadlights,weatherModel,weatherPreset,weatherTransition,coordinateADAS,adasPriority,parking,parkingMarkup,laneKeep,emergencyBrake,adaptiveCruise,hud,navigation,voiceGuide,trafficProfile,cruiseFactor,clock,front,surroundings,create,duration,arrival,alternatives};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaDriver=api;
 })(typeof window!=="undefined"?window:globalThis);
