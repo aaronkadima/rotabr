@@ -78,6 +78,7 @@ function laneChangePlan(cars,player,length,dt,curvature,grip=1,ramps=false,netwo
   }
   if(network&&c.dir===1&&c.branchId){const ret=returnSpec(c.branchId);if(c.lane===33)continue;if(c.lane===9&&c.s>=ret.join-1.05&&grip>=.55&&available(c,5.4)){c.maneuver={target:5.4,age:0};c.signal="←"}continue}
   if(network&&c.dir===1&&['A','B'].includes(c.routeChoice)){const b=branchSpec(c.routeChoice);if(c.s>=b.start-100&&c.s<b.commit){if(c.lane===9)continue;if(c.lane===5.4&&c.s>=b.start+5&&c.s<b.commit-70&&grip>=.55&&available(c,9)){c.maneuver={target:9,age:0};c.signal="→"}else if(c.lane===1.8&&c.s<b.commit-100&&available(c,5.4)){c.maneuver={target:5.4,age:0};c.signal="→"}continue}}
+  if(network&&typeof network==='object'&&c.dir===1&&!c.branchId){const e=(network.works||[]).find(e=>e.lanes.length===1&&e.lanes.includes(c.lane)&&c.s>=e.s-100&&c.s<e.s);if(e){const target=1.8;if(c.speed<18&&available(c,target)){c.maneuver={target,age:.8};c.signal='←'}continue}if((network.works||[]).some(e=>e.lanes.length===1&&c.s>=e.s-100&&c.s<=e.end+25))continue}
   if(ramps&&c.dir===1&&c.lane===RAMPS.aux){if(c.rampRole==="entry"&&c.s>=RAMPS.entryStart+35&&c.s<RAMPS.entryEnd-18&&grip>=.55&&available(c,RAMPS.main)){c.maneuver={target:RAMPS.main,age:0};c.signal="←"}continue}
   if(ramps&&c.rampRole==="exit"&&c.dir===1&&c.s>=RAMPS.exitStart-60&&c.s<RAMPS.exitEnd){if(c.lane===RAMPS.main&&c.s>=RAMPS.exitStart+15&&c.s<RAMPS.exitEnd-120&&grip>=.55&&available(c,RAMPS.aux)){c.maneuver={target:RAMPS.aux,age:0};c.signal="→"}else if(c.lane===1.8&&c.s<RAMPS.exitEnd-160&&available(c,RAMPS.main)){c.maneuver={target:RAMPS.main,age:0};c.signal="→"}continue}
   if(c.changeCooldown>0||c.speed<4||grip<.55||c.s<65||length-c.s<85||[0,30,65].some(d=>Math.abs(curvature(clamp(c.s+c.dir*d,0,length)))>.012))continue;
@@ -95,7 +96,7 @@ function laneChangePlan(cars,player,length,dt,curvature,grip=1,ramps=false,netwo
 }
 function trafficPlan(cars,player,length,dt,curvature,grip=1,barriers=[],events=[],options={}){
  if(options.network)cars=prepareNetworkTraffic(cars,player,options.network);
- if(options.laneChanges)cars=laneChangePlan(cars,player,length,dt,curvature,grip,!!options.ramps,!!options.network);
+ if(options.laneChanges)cars=laneChangePlan(cars,player,length,dt,curvature,grip,!!options.ramps,options.network||false);
  // Snapshot and process front-to-back separately in each direction.
  const updates=[];for(const offset of new Set(cars.map(c=>c.lane))){
  const dir=Math.sign(offset)||1,lane=cars.filter(c=>c.lane===offset&&!c.waiting).sort((a,b)=>dir*(b.s-a.s));let ahead=null;
@@ -140,18 +141,18 @@ function prepareNetworkTraffic(cars,player,options){const work=cars.map(c=>({...
  if(c.branchId){const ret=returnSpec(c.branchId);if(c.lane===33&&c.s>=ret.join-1.05){const clear=work.every(o=>o.id===c.id||o.waiting||Math.abs((o.offset??o.lane)-9)>(o.w+c.w)/2+.5||Math.abs(o.s-c.s)>(o.l+c.l)/2+8)&&(!player||Math.abs(player.offset-9)>(player.w+c.w)/2+.5||Math.abs(player.s-c.s)>(player.l+c.l)/2+8);if(clear){c.lane=9;c.offset=9;c.maneuver=null}}continue}
  if(c.rampRole)continue;
  const b=BRANCHES.find(b=>c.s>=b.start-100&&c.s<b.commit);
- if(b&&c.s<b.start&&(!c.routeChoice||c.routeChoice==='main')&&!c.maneuver){const route=networkPlan({s:c.s},'main',{...options,reconnect:true}),forced=b.id==='A'?c.id%6===0:c.id%4===0;const queue=mergeQueues(work).find(q=>q.id===b.id);c.routeChoice=queue.stopped<2&&(forced||route.returns.includes(b.id)&&c.id%2===0)?b.id:'main'}
+ if(b&&c.s<b.start&&(!c.routeChoice||c.routeChoice==='main')&&!c.maneuver){const route=networkPlan({s:c.s},'main',{...options,reconnect:true}),forced=b.id==='A'?c.id%6===0:c.id%4===0;const queue=mergeQueues(work).find(q=>q.id===b.id),mandatory=(options.closures||[]).some(q=>q.detour===b.id);c.routeChoice=mandatory||queue.stopped<2&&(forced||route.returns.includes(b.id)&&c.id%2===0)?b.id:'main'}
  if(['A','B'].includes(c.routeChoice)){const b=branchSpec(c.routeChoice);if(c.lane===9&&c.s>=b.commit){c.branchId=b.id;c.lane=33;c.offset=branchCenter(c.s,b.id);c.maneuver=null}else if(c.s>=b.commit){if(c.maneuver?.target===9){c.maneuver=null;c.offset=c.lane;c.signal=""}c.routeChoice='main'}}
  }return work}
 function variableMessages(stats,queues){return BRANCHES.map(b=>{const q=queues.find(x=>x.id===b.id)||{count:0,stopped:0},segment=stats.find(x=>x.id===(b.id==='A'?'approach':'main')),ramp=stats.find(x=>x.id===b.id),main=congestionLevel(segment),side=congestionLevel(ramp);if(q.stopped>=2||side==='heavy')return {id:b.id,level:'warning',lines:['RETORNO '+b.id+' COM FILA','REDUZA A VELOCIDADE']};if(main==='heavy'&&side!=='heavy')return {id:b.id,level:'warning',lines:['TRAFEGO INTENSO','DESVIO '+b.id+' DISPONIVEL']};return {id:b.id,level:'normal',lines:['SAIDA '+b.id+' A DIREITA','MANTENHA DISTANCIA']}})}
 function connectedPlans(p,options={}){
  const s=p.s,edges=[],targets=[],mainSpeed=Math.max(3,options.mainSpeed||18),approachSpeed=Math.max(3,options.approachSpeed||mainSpeed),speedFor=id=>Math.max(3,id==='A'?(options.branchASpeed||14):(options.branchSpeed||14));
  const nodes=[{id:'forkA',s:BRANCH.commit},{id:'joinA',s:RETURN_A.end},{id:'forkB',s:BRANCHES[1].commit},{id:'joinB',s:RETURN.end},{id:'main',s:NETWORK_END}];
- const add=(from,to,distance,speed)=>edges.push({from,to,distance,weight:distance/speed});
+ const add=(from,to,distance,speed,delay=0)=>edges.push({from,to,distance,weight:distance/speed+delay});
  const target=(id,name,destination)=>targets.push({id,name,destination});
  let prev='here',at=s;
  if(p.branch){const b=branchSpec(p.branchId),ret=returnSpec(b.id);if(s<=b.destination){add('here',b.id,branchDistance(s,b.destination,b.id),speedFor(b.id));target(b.id,b.name,b.destination)}add('here','return'+b.id,branchDistance(s,Math.max(s,ret.join),b.id)+Math.max(0,ret.end-Math.max(s,ret.join)),speedFor(b.id));add('return'+b.id,'join'+b.id,0,mainSpeed);prev='join'+b.id;at=ret.end}
- for(const n of nodes){if(n.s<=at&&n.id!=='main')continue;add(prev,n.id,Math.abs(n.s-at),at<1650?approachSpeed:mainSpeed);prev=n.id;at=n.s;
+ for(const n of nodes){if(n.s<=at&&n.id!=='main')continue;const delay=(options.closures||[]).filter(c=>c.from>=at&&c.from<n.s).reduce((sum,c)=>sum+Math.max(0,c.remaining||0),0);add(prev,n.id,Math.abs(n.s-at),at<1650?approachSpeed:mainSpeed,delay);prev=n.id;at=n.s;
   if(n.id.startsWith('fork')){const b=branchSpec(n.id.slice(-1)),ret=returnSpec(b.id);add(n.id,b.id,branchDistance(b.commit,b.destination,b.id),speedFor(b.id));target(b.id,b.name,b.destination);add(n.id,'return'+b.id,branchDistance(b.commit,ret.join,b.id)+ret.end-ret.join,speedFor(b.id));add('return'+b.id,'join'+b.id,0,mainSpeed)}}
  target('main','Terminal principal',NETWORK_END);
  return targets.map(t=>{const route=shortestPath(edges,'here',t.id);if(!route)return null;const distance=route.path.slice(1).reduce((sum,n,i)=>sum+edges.find(e=>e.from===route.path[i]&&e.to===n).distance,0),returns=route.path.filter(n=>n.startsWith('return')).map(n=>n.slice(-1));return {...t,path:route.path,distance,eta:route.distance,returns,viaReturn:returns.length>0}}).filter(Boolean)
