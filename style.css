@@ -97,3 +97,81 @@ body.economy #rain{animation-duration:.65s}body.economy #digitalDash{box-shadow:
 .dash-sensor{display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden;font-size:10px;font-weight:750;border:1px solid #405665;border-top:0;color:#a4c9b6;background:#142e29}
 .dash-sensor[data-level="info"]{background:#254456;color:#e2f3ff}.dash-sensor[data-level="warning"]{background:#f4c36a;color:#281d09}.dash-sensor[data-level="critical"]{background:#b83130;color:#fff}
 @media(max-width:760px),(pointer:coarse){.dash-sensor{font-size:9px}#digitalDash .dash-sensors>#dashAlert{padding-inline:3px;font-size:10px}}
+
+/* DEV 0.60 | panoramic, compact electronic instrument panel. */
+#digitalDash{--panel-border:#344853;--panel-muted:#aac0cb;grid-template-columns:minmax(195px,1.08fr) minmax(0,2.15fr) minmax(170px,1fr);background:linear-gradient(110deg,#101c25 0%,#0c1720 45%,#162a32 100%);border-radius:12px;border:1px solid #526976;box-shadow:0 5px 22px #0008,inset 0 1px #c5e9ef20}
+#digitalDash>div.dash-drive{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);align-items:center;gap:8px;padding:6px 12px;border-color:var(--panel-border)}
+#digitalDash #speed{min-width:0;gap:3px;justify-content:center}
+.speed-heading{display:flex;align-items:center;justify-content:space-between;gap:3px;min-width:0}
+#digitalDash #vehicleName{font-size:10px;color:var(--panel-muted);white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#digitalDash #speed .speed-primary{display:flex;align-items:baseline;gap:4px;white-space:nowrap}
+#digitalDash #speed .speed-primary strong{font-size:clamp(35px,4.2vw,62px);font-weight:550;line-height:1}
+.speed-primary small{font-size:10px;color:var(--panel-muted)}
+.dash-energy{min-width:0;font-size:10px;white-space:nowrap;color:#bce9d9}
+#digitalDash .dash-energy .bar{margin:4px 0;height:4px;border-radius:4px;background:#294049}
+#digitalDash .dash-energy .bar i{background:#83d8bc}
+.drive-side{display:grid;align-content:center;min-width:0;gap:6px}
+.gear-cluster{align-items:center;gap:3px}
+#dashGear{font-size:12px;font-weight:700;color:#d6edf5;white-space:normal}
+#gearDown,#gearUp{padding:2px 6px;min-height:22px;font-size:12px}
+#gearDown[hidden],#gearUp[hidden],#trailerStatus[hidden],#motoStatus[hidden]{display:none!important}
+.safety-cluster{gap:3px;align-items:center}
+.safety-cluster small{font-size:9px;white-space:nowrap;color:#a4b7bf;background:#21343b;padding:2px 3px;border-radius:4px}
+.safety-cluster small[data-level="attention"],#trailerStatus[data-level="attention"],#motoStatus[data-level="attention"]{color:#ffe0a5;background:#4c3a20}
+#trailerStatus[data-level="limit"],#motoStatus[data-level="limit"]{color:#ffd1c7;background:#5e3029}
+#trailerStatus,#motoStatus{font-size:9px;line-height:1.1;color:#b9d8d0}
+.protection-cluster{font-size:9px;gap:4px;color:#b2c8d1}
+#digitalDash>.dash-navigation{grid-template-columns:minmax(0,.95fr) minmax(0,1.45fr);gap:9px;padding:6px 9px;border-color:var(--panel-border)}
+#digitalDash .dash-route{align-content:center;gap:4px}
+#dashRoad{color:var(--panel-muted);font-size:10px}
+#digitalDash #dashManeuver{font-size:clamp(12px,1.55vw,20px);line-height:1.1;color:#d8eee8}
+#dashDistance{font-size:12px;color:#a8d8ce}
+#digitalDash #mapWrap>.line b{letter-spacing:1px;color:#b7cdd6}
+#digitalDash #mapWrap>.line button{min-height:20px;padding:0 5px;font-size:12px}
+#digitalDash #map{border:1px solid #4c666f;border-radius:8px;background:#263b40}
+#digitalDash>.dash-info{padding:6px 10px;gap:5px;align-content:center}
+#digitalDash .dash-trip{grid-template-columns:1fr 1fr;gap:3px 6px}
+#digitalDash .dash-trip b{font-size:12px;color:#e2ecef}
+#digitalDash .dash-trip span{font-size:10px;white-space:nowrap}
+#digitalDash .dash-weather{justify-content:space-between;gap:4px;flex-direction:row;flex-wrap:nowrap}
+#digitalDash .dash-weather strong{font-size:19px}
+#digitalDash .dash-actions{flex-wrap:nowrap;gap:4px}
+#digitalDash .dash-actions button{white-space:nowrap}
+#digitalDash #dashMission,#digitalDash #dashInstruction{font-size:10px;color:#b7cbd1;display:none}
+.vehicle-diagnostics{padding:8px;border:1px solid #40515c;border-radius:8px;margin-top:8px}
+.vehicle-diagnostics h3{font-size:12px;margin:0 0 6px;color:#e4eef1}
+.vehicle-diagnostics>div{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.vehicle-diagnostics small{font-size:11px;color:#b7cbd4}
+@media(min-width:1050px) and (pointer:fine){:root{--dash-height:clamp(155px,19vh,190px)}}
+@media(max-width:760px),(pointer:coarse){
+ #digitalDash{grid-template-columns:minmax(82px,.8fr) minmax(0,1.4fr) minmax(92px,.93fr);border-radius:10px}
+ #digitalDash>div.dash-drive{grid-template-columns:1fr;align-content:center;gap:4px;padding:4px 5px}
+ #digitalDash #speed{gap:2px}
+ #digitalDash #speed .speed-primary strong{font-size:32px}
+ #digitalDash #speed .speed-primary{gap:2px}
+ .speed-primary small,.dash-energy{font-size:8px}
+ #digitalDash #vehicleName{font-size:8px}
+ .drive-side{gap:3px}.gear-cluster{gap:2px}#dashGear{font-size:9px}
+ .safety-cluster{gap:2px}.safety-cluster small{font-size:8px;padding:1px 2px}
+ .protection-cluster{font-size:8px}
+ #digitalDash>.dash-navigation{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);gap:3px;padding:4px 5px}
+ #digitalDash .dash-route{gap:2px}
+ #digitalDash #dashManeuver{font-size:10px}
+ #dashDistance{font-size:9px}
+ #digitalDash>.dash-info{padding:4px 5px;gap:4px}
+ #digitalDash .dash-weather strong{font-size:14px}
+ #digitalDash .dash-weather span{font-size:9px}
+ #digitalDash .dash-trip{grid-template-columns:1fr;gap:2px}
+ #digitalDash .dash-trip b,#digitalDash .dash-trip span{font-size:9px;line-height:1.2}
+ #digitalDash .dash-actions{flex-wrap:wrap;gap:3px}
+ #digitalDash .dash-actions button{font-size:9px;padding:3px 5px}
+}
+@media(pointer:coarse) and (orientation:landscape){
+ :root{--dash-height:138px}
+ #digitalDash{left:var(--edge);right:var(--edge);grid-template-columns:minmax(150px,1fr) minmax(0,2.1fr) minmax(145px,.9fr)}
+ #digitalDash>div.dash-drive{grid-template-columns:1fr 1fr;gap:5px;padding:4px 7px}
+ #digitalDash #speed .speed-primary strong{font-size:30px}
+ #digitalDash>.dash-navigation{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);grid-template-rows:minmax(0,1fr);gap:6px}
+ #digitalDash .dash-trip{grid-template-columns:1fr 1fr;gap:2px 4px}
+ #digitalDash .dash-actions{flex-wrap:nowrap}
+}
