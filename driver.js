@@ -55,7 +55,8 @@ function navigation(o){const q=o.next,dist=q&&Number.isFinite(q.s)?Math.max(0,q.
 function voiceGuide(){let lastKey='',stage='',last=-Infinity;return {reset(){lastKey='';stage='';last=-Infinity},update(n,now,enabled){if(!enabled||!n||!Number.isFinite(now))return null;const d=n.distance,key=n.status==='route'?n.key:n.status,band=n.status!=='route'?n.status:d===null||d>300?null:d<=40?'now':d<=120?'near':'far';if(!band)return null;if(key!==lastKey){stage='';lastKey=key}if(band===stage||now-last<4)return null;const rank={far:1,near:2,now:3};if(rank[band]&&rank[stage]>=rank[band])return null;stage=band;last=now;if(n.status!=='route')return n.text;const metres=Math.max(10,Math.round(d/10)*10);return band==='now'?'Agora, '+n.description.toLowerCase()+(n.road?' · '+n.road:''):'Em '+metres+' metros, '+n.description.toLowerCase()+(n.road?' · '+n.road:'')}}}
 /* HUD combines existing sensors; no new hazard detector or automatic control. */
 function hud(o={}){const kmh=Number.isFinite(o.speed)?Math.max(0,Math.round(Math.abs(o.speed)*3.6)):0,limit=Number.isFinite(o.limit)&&o.limit>0?Math.round(o.limit):null,n=o.navigation,a=o.alert,s=o.surround||{},overspeed=limit!==null&&kmh>limit;let level='normal',message='',symbol=n?.symbol||'↑',distance=Number.isFinite(n?.distance)?n.distance>=1000?(n.distance/1000).toFixed(1)+' km':Math.round(n.distance)+' m':'—',maneuver=n?.text||'Siga o percurso';
- if(a?.level==='critical'||a?.level==='warning'){level=a.level;message=(level==='critical'?'FREIE · ':'ATENÇÃO · ')+(a.kind||'Obstáculo')+(Number.isFinite(a.gap)?' '+Math.round(a.gap)+' m':'')}
+ if(o.aeb?.mode==='braking'||o.aeb?.mode==='hold'){level='critical';message='AEB · FRENAGEM AUTOMÁTICA'}
+ else if(a?.level==='critical'||a?.level==='warning'){level=a.level;message=(level==='critical'?'FREIE · ':'ATENÇÃO · ')+(a.kind||'Obstáculo')+(Number.isFinite(a.gap)?' '+Math.round(a.gap)+' m':'')}
  else if(n?.status==='off-route'||n?.status==='wrong-way'){level='warning';message=n.text;symbol='!';distance='—'}
  else if(s.left?.level==='critical'||s.right?.level==='critical'||s.rear?.level==='critical'){level='warning';const side=s.left?.level==='critical'?'left':s.right?.level==='critical'?'right':'rear',v=s[side];message=(side==='rear'?'ATENÇÃO · traseira':v.blind?'PONTO CEGO · ':v.approach?'APROXIMAÇÃO · ':'ATENÇÃO · ')+(side==='left'?'esquerda':side==='right'?'direita':'')}
  else if(s.lane){level='warning';message='Verifique a faixa · '+(s.lane==='left'?'esquerda':'direita')}
@@ -69,5 +70,18 @@ function adaptiveCruise(o={}){
  const error=target-speed,hold=target<.2&&speed<.25,throttle=error>.35?clamp(error*.32,.08,1):0,brake=hold?1:error<-.4?clamp(-error*.30,.08,1):0;
  return {model:'acc-v1',target,mode,desiredGap,gap:lead?.gap??null,throttle,brake};
 }
-const api={adaptiveCruise,hud,navigation,voiceGuide,trafficProfile,cruiseFactor,clock,front,surroundings,create,duration,arrival,alternatives};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaDriver=api;
+/* Simulated AEB: conservative longitudinal demand from the existing front radar. */
+function emergencyBrake(o={}){
+ const speed=Math.max(0,Number(o.speed)||0),age=Number(o.age),lead=o.lead,available=!!o.enabled&&!!o.eligible&&Number.isFinite(age)&&age>=0&&age<=.6;
+ const result={model:'aeb-v1',mode:!o.enabled?'off':available?'ready':'unavailable',brake:0,gap:null,ttc:null,required:null,threshold:null};
+ if(!available||!lead||!Number.isFinite(lead.gap)||!Number.isFinite(lead.leadSpeed))return result;
+ const closing=Math.max(0,speed-lead.leadSpeed),gap=Math.max(0,lead.gap-closing*age),ttc=closing>.1?gap/closing:null;
+ const decel=clamp(Number(o.decel)||3,.8,8),required=closing*closing/(2*Math.max(.25,gap-2)),threshold=2+closing*.35+closing*closing/(2*decel);
+ Object.assign(result,{gap,ttc,required,threshold});
+ if(o.previousActive&&speed<.35&&gap<3&&lead.leadSpeed<.35){result.mode='hold';result.brake=1}
+ else if(speed>=.35&&closing>.2&&(gap<=threshold||ttc!==null&&ttc<=1.2)){result.mode='braking';result.brake=1}
+ else if(speed>=.35&&closing>.2&&(gap<=threshold+closing*.8||ttc!==null&&ttc<=3)){result.mode='warning'}
+ return result;
+}
+const api={emergencyBrake,adaptiveCruise,hud,navigation,voiceGuide,trafficProfile,cruiseFactor,clock,front,surroundings,create,duration,arrival,alternatives};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaDriver=api;
 })(typeof window!=="undefined"?window:globalThis);
