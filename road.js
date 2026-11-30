@@ -177,6 +177,10 @@ function rampDrive(state,next,control,vehicle,reconnect=false){
  }
  return {s,offset:clamp(offset,-7.2+margin,inAux(s)?auxMax:mainMax),speed,branch:false};
 }
+const STRUCTURES={bridge:{start:490,deckStart:600,deckEnd:680,end:790,height:6.4},tunnel:{start:900,end:1040,clearance:5.5,halfWidth:11.5,limit:60}};
+function structureHeight(s){const b=STRUCTURES.bridge,t=clamp(Math.min((s-b.start)/(b.deckStart-b.start),(b.end-s)/(b.end-b.deckEnd)),0,1);return b.height*t*t*(3-2*t)}
+function structureAt(s){const b=STRUCTURES.bridge,t=STRUCTURES.tunnel;return s>=t.start&&s<=t.end?'tunnel':s>=b.start&&s<=b.end?'bridge':null}
+function structureEvents(){const t=STRUCTURES.tunnel;return [1,-1].flatMap(dir=>[{id:'tunnel-entry-'+dir,kind:'speed',s:dir===1?t.start-35:t.end+35,value:t.limit,dir,enforce:true,source:'Túnel didático'},{id:'tunnel-exit-'+dir,kind:'speed',s:dir===1?t.end:t.start,value:80,dir,enforce:true,source:'Rodovia didática'}])}
 const LOOP={straight:450,radius:65,length:900+130*Math.PI};
 function wrapS(s,length){if(s>=0&&s<length)return s;const r=s%length;return r<0?r+length:r===0?0:r}
 function loopGap(from,to,length,dir=1){return wrapS((to-from)*dir,length)}
@@ -195,5 +199,5 @@ function guidedMove(state,control,dt,geometry,vehicle){
  if(ns===0||ns===geometry.length)nv=0;
  const next={s:ns,offset:nextOffset,speed:nv};return geometry.ramps?rampDrive(state,next,control,vehicle,!!geometry.reconnect):next
 }
-const api={LOOP,loopPose,loopNodes,wrapS,loopGap,loopSeparation,loopTraffic,loopTargets,RAMPS,BRANCH,BRANCHES,NETWORK_END,RETURN,RETURN_A,returnSpec,congestionLevel,mergeQueues,variableMessages,connectedPlans,networkMetrics,prepareNetworkTraffic,branchCenter,branchHeading,branchDistance,branchSpec,shortestPath,networkPlans,networkPlan,auxiliaryAt,rampDrive,smooth,wrapAngle,laneLimit,safeGap,trafficControl,laneChangePlan,trafficPlan,guidedMove};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaRoad=api;
+const api={STRUCTURES,structureHeight,structureAt,structureEvents,LOOP,loopPose,loopNodes,wrapS,loopGap,loopSeparation,loopTraffic,loopTargets,RAMPS,BRANCH,BRANCHES,NETWORK_END,RETURN,RETURN_A,returnSpec,congestionLevel,mergeQueues,variableMessages,connectedPlans,networkMetrics,prepareNetworkTraffic,branchCenter,branchHeading,branchDistance,branchSpec,shortestPath,networkPlans,networkPlan,auxiliaryAt,rampDrive,smooth,wrapAngle,laneLimit,safeGap,trafficControl,laneChangePlan,trafficPlan,guidedMove};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaRoad=api;
 })(typeof window!=="undefined"?window:globalThis);
