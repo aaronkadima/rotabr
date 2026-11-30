@@ -358,3 +358,7 @@ Painel gerencial com estado por veículo vinculado, motorista e tempo restante d
 ## DEV 0.86 — centros de distribuição
 
 Inventário OSM de armazéns e áreas logísticas, volumes esquemáticos e referência de proximidade. Estoque virtual por corredor (origem e destino, 10 t por unidade), recebimento/expedição gerencial, transferência rodoviária via manifesto de carga e veículo próprio vinculado. Estoque transferido somente na entrega; taxa fictícia R$ 0,04/kg arredondada, livro-caixa e despesas empresariais integrados. Não simula inventário ou acesso reais; sem sincronização remota nem reserva persistente de missão ativa. PROD preservada.
+
+## DEV 0.87 — logística multimodal
+
+Despacho terceirizado de carga entre armazéns virtuais, planos rodovia–ferrovia–rodovia e rodovia–navegação–rodovia, cinco etapas com transbordos e acompanhamento temporal, custos por etapa, débito antecipado e movimentação de estoque sem duplicidade. Operação persistente com conclusão na reabertura do jogo. Uma transferência ativa por vez; bloqueio de outras movimentações de estoque enquanto ativa. Não representa itinerários, horários ou tarifas reais, nem condução direta dos modais dentro da cadeia. PROD preservada.
