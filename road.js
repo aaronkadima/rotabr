@@ -177,14 +177,23 @@ function rampDrive(state,next,control,vehicle,reconnect=false){
  }
  return {s,offset:clamp(offset,-7.2+margin,inAux(s)?auxMax:mainMax),speed,branch:false};
 }
+const LOOP={straight:450,radius:65,length:900+130*Math.PI};
+function wrapS(s,length){return ((s%length)+length)%length}
+function loopGap(from,to,length,dir=1){return wrapS((to-from)*dir,length)}
+function loopSeparation(a,b,length){return Math.min(loopGap(a,b,length),loopGap(b,a,length))}
+function loopPose(s,reverse=false){const R=LOOP.radius,L=LOOP.straight,C=Math.PI*R;let t=wrapS(reverse?-s:s,LOOP.length),x,z,tx,tz;if(t<L){x=0;z=t;tx=0;tz=1}else if(t<L+C){const a=(t-L)/R;x=R*(1-Math.cos(a));z=L+R*Math.sin(a);tx=Math.sin(a);tz=Math.cos(a)}else if(t<2*L+C){x=2*R;z=2*L+C-t;tx=0;tz=-1}else{const a=(t-2*L-C)/R;x=R*(1+Math.cos(a));z=-R*Math.sin(a);tx=-Math.sin(a);tz=-Math.cos(a)}return {x,z,tx:reverse?-tx:tx,tz:reverse?-tz:tz}}
+function loopNodes(reverse=false){const n=Math.ceil(LOOP.length/2);return Array.from({length:n+1},(_,i)=>{const s=i*LOOP.length/n;return {...loopPose(s,reverse),s}})}
+function loopTargets(length,s){return [0.25,0.55,0.85].map((fraction,i)=>({id:'L'+(i+1),name:'Terminal '+(i+1),destination:length*fraction,distance:loopGap(s,length*fraction,length)}))}
+function loopTraffic(cars,player,length,dt,curvature,grip=1){return cars.map(c=>{if(c.waiting)return {...c,waiting:false};let cap=Infinity;for(const o of [...cars,...(player?[{...player,id:'player',lane:player.offset,dir:1}]:[])]){if(o.id===c.id||o.waiting||Math.abs((o.offset??o.lane)-(c.offset??c.lane))>(o.w+c.w)/2+.3)continue;const d=loopGap(c.s,o.s,length,c.dir);cap=Math.min(cap,Math.max(0,d-(o.l+c.l)/2-2.5))}const target=Math.min(c.cruise,...[0,8,18,32].map(d=>laneLimit(curvature(wrapS(c.s+c.dir*d,length)),grip)),Number.isFinite(cap)?Math.max(0,(cap-1)/1.35):Infinity);const v=clamp(target,Math.max(0,c.speed-5*dt),c.speed+1.6*dt),travel=Math.min(v*dt,cap),raw=c.s+c.dir*travel;return {...c,s:wrapS(raw,length),speed:dt>0?travel/dt:0,waiting:false,braking:v<c.speed-.1,signal:'',offset:c.lane,laps:(c.laps||0)+(raw>=length||raw<0?1:0)}})}
 function guidedMove(state,control,dt,geometry,vehicle){
  const {s,offset,speed}=state,curve=geometry.curvature(s),grip=control.grip,cap=control.autoBrake?Math.min(vehicle.max,...[0,8,18,32].map(d=>laneLimit(geometry.curvature(clamp(s+Math.sign(speed||1)*d,0,geometry.length)),grip))):vehicle.max;
  let nv=clamp(speed+control.accel*dt,-5,cap);if(control.brake&&Math.abs(nv)<.18)nv=0;
  const lateral=clamp(control.steer,-1,1)*Math.min(3.2,Math.abs(nv)*.18);
  const halfWidth=geometry.halfWidth||3.6;let nextOffset=geometry.ramps?offset+lateral*dt:clamp(offset+lateral*dt,-halfWidth+vehicle.w/2+.12,halfWidth-vehicle.w/2-.12);
+ if(geometry.loop){nextOffset=clamp(nextOffset,vehicle.w/2+.12,halfWidth-vehicle.w/2-.12);const raw=s+nv*dt/Math.max(.55,1-curve*nextOffset);return {s:wrapS(raw,geometry.length),offset:nextOffset,speed:nv,laps:(state.laps||0)+(raw>=geometry.length&&nv>0?1:0)}}
  let ns=clamp(s+nv*dt/(Math.max(.55,1-curve*nextOffset)),0,geometry.length);
  if(ns===0||ns===geometry.length)nv=0;
  const next={s:ns,offset:nextOffset,speed:nv};return geometry.ramps?rampDrive(state,next,control,vehicle,!!geometry.reconnect):next
 }
-const api={RAMPS,BRANCH,BRANCHES,NETWORK_END,RETURN,RETURN_A,returnSpec,congestionLevel,mergeQueues,variableMessages,connectedPlans,networkMetrics,prepareNetworkTraffic,branchCenter,branchHeading,branchDistance,branchSpec,shortestPath,networkPlans,networkPlan,auxiliaryAt,rampDrive,smooth,wrapAngle,laneLimit,safeGap,trafficControl,laneChangePlan,trafficPlan,guidedMove};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaRoad=api;
+const api={LOOP,loopPose,loopNodes,wrapS,loopGap,loopSeparation,loopTraffic,loopTargets,RAMPS,BRANCH,BRANCHES,NETWORK_END,RETURN,RETURN_A,returnSpec,congestionLevel,mergeQueues,variableMessages,connectedPlans,networkMetrics,prepareNetworkTraffic,branchCenter,branchHeading,branchDistance,branchSpec,shortestPath,networkPlans,networkPlan,auxiliaryAt,rampDrive,smooth,wrapAngle,laneLimit,safeGap,trafficControl,laneChangePlan,trafficPlan,guidedMove};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaRoad=api;
 })(typeof window!=="undefined"?window:globalThis);
