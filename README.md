@@ -354,3 +354,7 @@ Manifesto opcional nas operações comuns, com passageiros ou carga em kg, valid
 ## DEV 0.85 — gestão empresarial e frota
 
 Painel gerencial com estado por veículo vinculado, motorista e tempo restante das operações autônomas, utilização instantânea, disponibilidade, conservação média, quilometragem acumulada, estimativas de revisão/revenda, saldo devedor e resultado acumulado. Indicadores recentes de contratos manuais e despachos autônomos, atualização em tempo real no diálogo e diagnóstico. Não representa utilização histórica, quilometragem exclusivamente empresarial nem contabilidade fiscal; mantém limite de um veículo por categoria e persistência local. PROD preservada.
+
+## DEV 0.86 — centros de distribuição
+
+Inventário OSM de armazéns e áreas logísticas, volumes esquemáticos e referência de proximidade. Estoque virtual por corredor (origem e destino, 10 t por unidade), recebimento/expedição gerencial, transferência rodoviária via manifesto de carga e veículo próprio vinculado. Estoque transferido somente na entrega; taxa fictícia R$ 0,04/kg arredondada, livro-caixa e despesas empresariais integrados. Não simula inventário ou acesso reais; sem sincronização remota nem reserva persistente de missão ativa. PROD preservada.
