@@ -25,7 +25,7 @@ try{score=Object.assign(score,JSON.parse(localStorage.getItem("rotabr-v3-score")
 const V=(x=0,y=0,z=0)=>new BABYLON.Vector3(x,y,z);
 const B=()=>BABYLON;
 const rad=Math.PI/180;
-function clearInput(){if(mobileUI)mobileUI.clear();else keys.clear()}
+function clearInput(){if(accSet!==null)accCancel();if(mobileUI)mobileUI.clear();else keys.clear()}
 function note(s){$("notice").textContent=s;$("notice").classList.add("on");clearTimeout(notifyTimer);notifyTimer=setTimeout(()=>$("notice").classList.remove("on"),4000)}
 function fatal(s){$("fatal").hidden=false;$("fatal").textContent=s}
 function safeSave(){try{localStorage.setItem("rotabr-v3-score",JSON.stringify(score))}catch{}}
@@ -110,7 +110,7 @@ let gpsState=null,gpsGuide=null,gpsMarkers=[],gpsLast=-Infinity,gpsSpeech=false,
 function gpsCancel(){if(gpsSpeech){try{window.speechSynthesis?.cancel()}catch{}gpsSpeech=false}}
 function gpsSpeak(text){if(!window.speechSynthesis||!window.SpeechSynthesisUtterance)return false;try{const u=new SpeechSynthesisUtterance(text);u.lang='pt-BR';u.rate=.96;const voices=window.speechSynthesis.getVoices();const voice=voices.find(v=>v.lang.toLowerCase()==='pt-br')||voices.find(v=>v.lang.toLowerCase().startsWith('pt'));if(voice)u.voice=voice;gpsCancel();gpsSpeech=true;u.onend=u.onerror=()=>{gpsSpeech=false};window.speechSynthesis.speak(u);return true}catch{return false}}
 let accSet=null,accState=null,accRadarAt=-Infinity;
-function accCancel(){accSet=null;accState=null;const el=$('accToggle');if(el){el.textContent='ACC OFF';el.setAttribute('aria-pressed','false')}const hud=$('hudAcc');if(hud)hud.hidden=true}
+function accCancel(){accSet=null;accState=null;const el=$('accToggle');if(el){el.textContent='ACC OFF';el.title='Controle de cruzeiro adaptativo (K)';el.setAttribute('aria-pressed','false')}const hud=$('hudAcc');if(hud)hud.hidden=true}
 function accEligible(){return active&&!paused&&!loading&&guided&&!marine&&dynamicsKey!=='moto'&&$('transmissionMode').value!=='manual'&&!$('garage').open&&!$('book').open&&!mobileUI?.blocked()&&!document.hidden&&!$('geoWorld').classList.contains('preview')}
 function accToggle(){if(accSet!==null){accCancel();return}if(!accEligible()||!guidedState||guidedState.speed<.5||!driver?.snapshot()||drivingClock-accRadarAt>.6){note('ACC: inicie a condução guiada, avance e aguarde o radar.');return}accSet=Math.min(guidedState.speed,limitAt(guidedState.s).value/3.6);$('accToggle').setAttribute('aria-pressed','true');focusDriving()}
 function accDisplay(){const el=$('accToggle'),hud=$('hudAcc');if(accSet===null||!accState){el.textContent=accSet===null?'ACC OFF':'ACC ON';hud.hidden=true;return}const label='ACC '+Math.round(accSet*3.6);el.textContent=label;el.title=accState.mode==='follow'?'Seguindo alvo · '+Math.round(accState.gap)+' m':'Cruzeiro · '+Math.round(accState.target*3.6)+' km/h';hud.textContent=label+' · '+(accState.mode==='follow'?'SEGUINDO '+Math.round(accState.gap)+' m':'CRUZEIRO');hud.hidden=false}
