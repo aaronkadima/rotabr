@@ -201,5 +201,17 @@ function guidedMove(state,control,dt,geometry,vehicle){
  if(ns===0||ns===geometry.length)nv=0;
  const next={s:ns,offset:nextOffset,speed:nv};return geometry.ramps?rampDrive(state,next,control,vehicle,!!geometry.reconnect):next
 }
-const api={STRUCTURES,structureHeight,structureAt,structureEvents,LOOP,loopPose,loopNodes,wrapS,loopGap,loopSeparation,loopTraffic,loopTargets,RAMPS,BRANCH,BRANCHES,NETWORK_END,RETURN,RETURN_A,returnSpec,congestionLevel,mergeQueues,variableMessages,connectedPlans,networkMetrics,prepareNetworkTraffic,branchCenter,branchHeading,branchDistance,branchSpec,shortestPath,networkPlans,networkPlan,auxiliaryAt,rampDrive,smooth,wrapAngle,laneLimit,safeGap,trafficControl,laneChangePlan,trafficPlan,guidedMove};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaRoad=api;
+/* Estimated longitudinal profile from a terrain DEM; not surveyed pavement elevations. */
+function elevationProfile(values,length,limit=.12){
+ if(!Array.isArray(values)||values.length<2||values.length>360||!values.every(v=>Number.isFinite(v)&&v>=-500&&v<=9000)||!Number.isFinite(length)||length<=0||!Number.isFinite(limit)||limit<=0||limit>.3)throw Error('Perfil DEM inválido');
+ const n=values.length,spacing=length/(n-1),cap=spacing*limit;
+ const clean=values.map((v,i)=>{if(i===0||i===n-1)return v;const a=values[i-1],b=values[i+1];return Math.abs(a-b)<cap*2&&Math.abs(v-(a+b)/2)>Math.max(8,cap*2)?(a+b)/2:v});
+ const smooth=clean.map((v,i)=>i===0||i===n-1?v:(clean[i-1]+2*v+clean[i+1])/4);
+ const f=smooth.slice(),r=smooth.slice();for(let i=1;i<n;i++)f[i]=clamp(f[i],f[i-1]-cap,f[i-1]+cap);for(let i=n-2;i>=0;i--)r[i]=clamp(r[i],r[i+1]-cap,r[i+1]+cap);
+ const heights=f.map((v,i)=>(v+r[i])/2);let ascent=0,descent=0,maxGrade=0;for(let i=1;i<n;i++){const d=heights[i]-heights[i-1];ascent+=Math.max(0,d);descent+=Math.max(0,-d);maxGrade=Math.max(maxGrade,Math.abs(d)/spacing)}
+ return {model:'dem-profile-v1',heights,spacing,length,datum:heights[0],minimum:Math.min(...heights),maximum:Math.max(...heights),ascent,descent,maxGrade,samples:n,corrected:clean.filter((v,i)=>v!==values[i]).length};
+}
+function profileAt(p,s){if(!p||!Number.isFinite(s))return null;const f=clamp(s,0,p.length)/p.spacing,i=Math.min(p.heights.length-2,Math.floor(f));return p.heights[i]+(p.heights[i+1]-p.heights[i])*(f-i)}
+function profileGraphic(p){const fmt=v=>v.toFixed(2),range=Math.max(1,p.maximum-p.minimum);return p.heights.map((v,i)=>fmt(4+232*i/(p.samples-1))+','+fmt(55-47*(v-p.minimum)/range)).join(' ')}
+const api={elevationProfile,profileAt,profileGraphic,STRUCTURES,structureHeight,structureAt,structureEvents,LOOP,loopPose,loopNodes,wrapS,loopGap,loopSeparation,loopTraffic,loopTargets,RAMPS,BRANCH,BRANCHES,NETWORK_END,RETURN,RETURN_A,returnSpec,congestionLevel,mergeQueues,variableMessages,connectedPlans,networkMetrics,prepareNetworkTraffic,branchCenter,branchHeading,branchDistance,branchSpec,shortestPath,networkPlans,networkPlan,auxiliaryAt,rampDrive,smooth,wrapAngle,laneLimit,safeGap,trafficControl,laneChangePlan,trafficPlan,guidedMove};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaRoad=api;
 })(typeof window!=="undefined"?window:globalThis);

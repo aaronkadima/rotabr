@@ -73,3 +73,5 @@ const {bridge:b,tunnel:t}=R.STRUCTURES;assert.equal(R.structureHeight(b.start),0
 }
 
 {const v={w:1.8,max:40},s={s:20,offset:1.8,speed:10},g={curvature:()=>0,length:200,halfWidth:7.2},c={accel:0,steer:1,grip:1,autoBrake:false,lateralVelocity:.5};const n=R.guidedMove(s,c,.1,g,v);assert(Math.abs(n.offset-1.85)<1e-9)}
+
+{const a=R.elevationProfile([100,105,110,115],300);assert.equal(a.samples,4);assert.equal(a.datum,100);assert.equal(a.ascent,15);assert.equal(a.descent,0);assert(Math.abs(R.profileAt(a,150)-107.5)<1e-9);assert.equal(R.profileAt(a,-1),100);assert.equal(R.profileAt(a,301),115);const b=R.elevationProfile([100,100,1000,100,100],400);assert.equal(b.corrected,1);assert.equal(b.maximum,100);const c=R.elevationProfile([10,100,190,280],300);assert(c.maxGrade<=.12000001);const rev=R.elevationProfile([280,190,100,10],300);assert.deepEqual(c.heights,rev.heights.slice().reverse());assert(R.profileGraphic(a).split(' ').length===4);assert.throws(()=>R.elevationProfile([10,NaN],100));assert.throws(()=>R.elevationProfile([10,20],0));console.log('PASS: DEM profile interpolation, spike rejection, grade bounds, direction symmetry and chart coordinates')}
