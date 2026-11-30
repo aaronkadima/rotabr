@@ -178,3 +178,7 @@ O ramal B retorna à rodovia: curva de aproximação de 1950 a 2100 m, faixa aux
 ## DEV 0.40 — circulação autônoma na rede
 
 Ramal B recebe um veículo inicial dedicado e candidatos da pista principal (cota determinística e recomendação ponderada). Veículos entram pela faixa auxiliar, percorrem o ramal, verificam espaço na faixa de retorno, reservam as faixas durante a reincorporação e param no limite se não houver espaço. Indicadores de velocidade média, veículos e fila nos segmentos de aproximação, principal e B; custos atualizados a cada segundo simulado e velocidades no cockpit. O ramal A conserva o terminal sem retorno. Modelo didático offline, sem dados ao vivo ou garantia absoluta de ausência de colisões. Testes unitários e Chromium adicionados; PROD preservada.
+
+## DEV 0.41 — dois desvios interconectados e GPS de tráfego
+
+O ramal A possui curva de retorno de 1450 a 1540 m e usa a faixa auxiliar da saída B até 1600 m para reincorporação manual. O grafo conecta os terminais posteriores e permite desvios sucessivos A/B; os custos de aproximação, pista principal e cada ramal são separados. GPS mostra segmentos cinza (sem amostras), verde (livre), amarelo (lento) e vermelho (fila/velocidade baixa), com tooltip de velocidade e fila simulada. A rota é atualizada quando muda a recomendação de desvio. A circulação autônoma dedicada continua no B; não há circuito físico fechado bidirecional nem dados reais. Testes adicionais de geometria, grafo e classes de congestionamento. PROD preservada.
