@@ -71,3 +71,5 @@ const L=R.LOOP.length,n=R.loopNodes();assert(Math.hypot(n[0].x-n.at(-1).x,n[0].z
 {
 const {bridge:b,tunnel:t}=R.STRUCTURES;assert.equal(R.structureHeight(b.start),0);assert.equal(R.structureHeight(b.deckStart),b.height);assert.equal(R.structureHeight(b.deckEnd),b.height);assert.equal(R.structureHeight(b.end),0);for(let s=b.start;s<b.end;s++)assert(Math.abs(R.structureHeight(s+1)-R.structureHeight(s))<.09);assert.equal(R.structureHeight(t.start),0);assert.equal(R.structureAt(t.start),'tunnel');assert.equal(R.structureAt(t.end+1),null);assert(t.clearance>4.5&&t.halfWidth>10.8);const rules=R.structureEvents();assert.equal(rules.length,4);assert(rules.filter(e=>e.value===60).every(e=>e.s===t.start-35||e.s===t.end+35));assert(R.networkPlan({s:1460,branch:true,branchId:'A'},'B',{reconnect:true}).returns.includes('A'));console.log('PASS: continuous viaduct elevation, tunnel clearance, bidirectional limits and connected accesses');
 }
+
+{const v={w:1.8,max:40},s={s:20,offset:1.8,speed:10},g={curvature:()=>0,length:200,halfWidth:7.2},c={accel:0,steer:1,grip:1,autoBrake:false,lateralVelocity:.5};const n=R.guidedMove(s,c,.1,g,v);assert(Math.abs(n.offset-1.85)<1e-9)}

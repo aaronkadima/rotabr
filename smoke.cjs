@@ -48,7 +48,7 @@ const { chromium } = require('playwright');
   console.log('PASS: local engine, mission start, rendered frame, acceleration');
   {
   await page.locator('#settingsOpen').click();await page.locator('#surfaceMode').selectOption('wet');await page.locator('#settingsClose').click();
-  await page.waitForFunction(()=>{const s=window.RotaDebug.snapshot();return s.dynamics?.mu<.5&&document.getElementById('dashGrip').textContent.includes('molhada')},{},{timeout:20000});
+  await page.waitForFunction(()=>{const s=window.RotaDebug.snapshot();return s.dynamics?.model==='inertial-v1'&&Number.isFinite(s.dynamics?.forces?.aero)&&s.dynamics?.mu<.5&&document.getElementById('dashGrip').textContent.includes('molhada')},{},{timeout:20000});
   await page.screenshot({path:'rotabr-dynamics-smoke.png'});
   await page.locator('#settingsOpen').click();await page.locator('#surfaceMode').selectOption('dry');await page.locator('#settingsClose').click();
   await page.waitForFunction(()=>window.RotaDebug.snapshot().dynamics?.mu>.8&&document.getElementById('dashGrip').textContent.includes('seca'),{},{timeout:20000});

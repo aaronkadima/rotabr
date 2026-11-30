@@ -194,7 +194,7 @@ function loopTraffic(cars,player,length,dt,curvature,grip=1){return cars.map(c=>
 function guidedMove(state,control,dt,geometry,vehicle){
  const {s,offset,speed}=state,curve=geometry.curvature(s),grip=control.grip,cap=control.autoBrake?Math.min(vehicle.max,...[0,8,18,32].map(d=>laneLimit(geometry.curvature(clamp(s+Math.sign(speed||1)*d,0,geometry.length)),grip))):vehicle.max;
  let nv=clamp(speed+control.accel*dt,-5,cap);if(control.brake&&Math.abs(nv)<.18)nv=0;
- const lateral=clamp(control.steer,-1,1)*Math.min(3.2,Math.abs(nv)*.18);
+ const lateral=Number.isFinite(control.lateralVelocity)?clamp(control.lateralVelocity,-Math.min(3.2,Math.abs(nv)*.18),Math.min(3.2,Math.abs(nv)*.18)):clamp(control.steer,-1,1)*Math.min(3.2,Math.abs(nv)*.18);
  const halfWidth=geometry.halfWidth||3.6;let nextOffset=geometry.ramps?offset+lateral*dt:clamp(offset+lateral*dt,-halfWidth+vehicle.w/2+.12,halfWidth-vehicle.w/2-.12);
  if(geometry.loop){nextOffset=clamp(nextOffset,vehicle.w/2+.12,halfWidth-vehicle.w/2-.12);const raw=s+nv*dt/Math.max(.55,1-curve*nextOffset);return {s:wrapS(raw,geometry.length),offset:nextOffset,speed:nv,laps:(state.laps||0)+(raw>=geometry.length&&nv>0?1:0)}}
  let ns=clamp(s+nv*dt/(Math.max(.55,1-curve*nextOffset)),0,geometry.length);
