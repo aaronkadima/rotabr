@@ -100,5 +100,37 @@ function laneKeep(o={}){
  }
  return out;
 }
-const api={laneKeep,emergencyBrake,adaptiveCruise,hud,navigation,voiceGuide,trafficProfile,cruiseFactor,clock,front,surroundings,create,duration,arrival,alternatives};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaDriver=api;
+/* Low-speed surround view in the vehicle's local metric coordinates. */
+function parking(p,objects=[],steer=0){
+ const out={model:'parking-v1',sensors:{front:null,rear:null,left:null,right:null},objects:[],nearest:null,level:'clear',width:1.8,length:4,steer:0};
+ if(!p||![p.x,p.z,p.yaw,p.w,p.l].every(Number.isFinite)||p.w<=0||p.l<=0)return out;
+ out.width=p.w;out.length=p.l;out.steer=clamp(Number(steer)||0,-1,1);
+ const sin=Math.sin(p.yaw),cos=Math.cos(p.yaw);
+ for(const o of objects){
+  if(o.waiting||![o.x,o.z].every(Number.isFinite))continue;
+  const dx=o.x-p.x,dz=o.z-p.z,x=dx*cos-dz*sin,y=dx*sin+dz*cos,angle=(Number.isFinite(o.yaw)?o.yaw:p.yaw)-p.yaw,w=Number.isFinite(o.w)&&o.w>0?o.w:1,l=Number.isFinite(o.l)&&o.l>0?o.l:1;
+  const hx=(Math.abs(Math.cos(angle))*w+Math.abs(Math.sin(angle))*l)/2,hy=(Math.abs(Math.cos(angle))*l+Math.abs(Math.sin(angle))*w)/2;
+  const gx=Math.max(0,Math.abs(x)-hx-p.w/2),gy=Math.max(0,Math.abs(y)-hy-p.l/2),gap=Math.hypot(gx,gy);
+  if(Math.abs(x)>12+hx||Math.abs(y)>12+hy)continue;
+  out.objects.push({x,y,w,l,angle:angle*180/Math.PI,gap});
+  if(gap>3)continue;
+  const sideX=x<0?'left':'right',sideY=y<0?'rear':'front',side=gx>gy?sideX:gy>gx?sideY:Math.abs(x)/p.w>Math.abs(y)/p.l?sideX:sideY;
+  if(out.sensors[side]===null||gap<out.sensors[side])out.sensors[side]=gap;
+  if(out.nearest===null||gap<out.nearest)out.nearest=gap;
+ }
+ out.objects.sort((a,b)=>a.gap-b.gap);out.objects=out.objects.slice(0,24);
+ out.level=out.nearest===null?'clear':out.nearest<=.45?'critical':out.nearest<=1.2?'warning':'info';
+ return out;
+}
+function parkingMarkup(v){
+ const scale=6,fmt=n=>Number(n).toFixed(2),x=a=>100+a*scale,y=a=>100-a*scale;
+ const rect=(a,b,w,l,angle,fill)=>'<rect x="'+fmt(x(a)-w*scale/2)+'" y="'+fmt(y(b)-l*scale/2)+'" width="'+fmt(w*scale)+'" height="'+fmt(l*scale)+'" rx="3" transform="rotate('+fmt(angle)+' '+fmt(x(a))+' '+fmt(y(b))+')" fill="'+fill+'" stroke="#c8d7db" stroke-width=".7"/>';
+ const W=v.width*scale/2,L=v.length*scale/2,colors={clear:'#4a8d79',info:'#89c9b2',warning:'#ffc65b',critical:'#ff5b53'};
+ let m='<rect width="200" height="200" rx="10" fill="#12252d"/><path d="M0 100H200 M100 0V200" stroke="#314852" stroke-dasharray="4 5"/>';
+ for(const [key,a,b,c,d] of [['front',100-W,100-L-6,100+W,100-L-6],['rear',100-W,100+L+6,100+W,100+L+6],['left',100-W-6,100-L,100-W-6,100+L],['right',100+W+6,100-L,100+W+6,100+L]]){const n=v.sensors[key],level=n===null?'clear':n<=.45?'critical':n<=1.2?'warning':'info';m+='<path d="M'+fmt(a)+' '+fmt(b)+'L'+fmt(c)+' '+fmt(d)+'" stroke="'+colors[level]+'" stroke-width="4" stroke-linecap="round"/>'}
+ for(const o of v.objects)m+=rect(o.x,o.y,o.w,o.l,o.angle,o.gap<=.45?'#a83b37':o.gap<=1.2?'#ba853c':'#536b78');
+ for(const dx of [-W,W])m+='<path d="M'+fmt(100+dx)+' '+fmt(100+L+10)+' Q'+fmt(100+dx-v.steer*10)+' 155 '+fmt(100+dx-v.steer*24)+' 182" fill="none" stroke="#8bc9b3" stroke-width="1.5" stroke-dasharray="4 3"/>';
+ return m+rect(0,0,v.width,v.length,0,'#357c91')+'<path d="M94 94L100 87 106 94" stroke="#fff" fill="none" stroke-width="2"/>';
+}
+const api={parking,parkingMarkup,laneKeep,emergencyBrake,adaptiveCruise,hud,navigation,voiceGuide,trafficProfile,cruiseFactor,clock,front,surroundings,create,duration,arrival,alternatives};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaDriver=api;
 })(typeof window!=="undefined"?window:globalThis);
