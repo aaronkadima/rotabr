@@ -190,3 +190,6 @@ body.economy #rain{animation-duration:.65s}body.economy #digitalDash{box-shadow:
 @media(max-width:760px),(pointer:coarse){#headUpDisplay{width:min(210px,68vw);top:clamp(66px,23vh,175px);padding:3px 7px 5px;gap:2px}.hud-primary{gap:8px}.hud-speed strong{font-size:26px}.hud-speed span{font-size:9px}#hudLimit{width:23px;height:23px;font-size:11px}.hud-direction #hudArrow{font-size:19px}.hud-direction b{font-size:10px}#hudManeuver,#hudAlert{font-size:9px}#headUpDisplay[data-vehicle="moto"]{top:clamp(66px,21vh,155px)}}
 @media(pointer:coarse) and (orientation:landscape){#headUpDisplay,#headUpDisplay[data-vehicle="moto"]{top:clamp(51px,17vh,80px);width:200px}}
 @media(max-height:350px){#headUpDisplay,#headUpDisplay[data-vehicle="moto"]{top:46px;padding:2px 5px}.hud-speed strong{font-size:22px}}
+
+/* DEV 0.65: blind spot and approach cues without expanding sensor row. */
+.dash-sensor[data-blind="true"]{font-weight:850;letter-spacing:.25px}.dash-sensor[data-approach="true"]{font-weight:850}#cpBlindL[data-level="warning"],#cpBlindR[data-level="warning"]{filter:drop-shadow(0 0 3px #ffc45b)}#cpBlindL[data-level="critical"],#cpBlindR[data-level="critical"]{filter:drop-shadow(0 0 4px #ff5548)}
