@@ -19,7 +19,7 @@ function front(p,objects){
   }
   if(along<=0||along>120||side>p.w/2+wide+.40)continue;
   const gap=Math.max(0,along-p.l/2-extent),closing=Math.max(0,p.speed-leadSpeed),ttc=closing>.1?gap/closing:Infinity,critical=gap<=Math.max(5,p.speed*.75)||ttc<=2.5,warning=gap<=Math.max(18,p.speed*1.6)||ttc<=5;
-  results.push({kind:o.kind||"Veículo",gap,ttc:Number.isFinite(ttc)?ttc:null,level:critical?"critical":warning?"warning":"info"});
+  results.push({kind:o.kind||"Veículo",gap,leadSpeed,ttc:Number.isFinite(ttc)?ttc:null,level:critical?"critical":warning?"warning":"info"});
  }
  const rank={critical:0,warning:1,info:2};return results.sort((a,b)=>rank[a.level]-rank[b.level]||a.gap-b.gap)[0]||null;
 }
@@ -61,5 +61,12 @@ function hud(o={}){const kmh=Number.isFinite(o.speed)?Math.max(0,Math.round(Math
  else if(overspeed){level='warning';message='Acima do limite'}
  if(n?.status==='arrived'){symbol='●';distance='—'}
  return {model:'hud-v1',kmh,limit,overspeed,symbol,distance,maneuver,level,message,night:!!o.night}}
-const api={hud,navigation,voiceGuide,trafficProfile,cruiseFactor,clock,front,surroundings,create,duration,arrival,alternatives};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaDriver=api;
+/* ACC is a simulated longitudinal controller, independent of the emergency alert. */
+function adaptiveCruise(o={}){
+ const speed=Math.max(0,Number(o.speed)||0),set=Math.max(0,Number(o.setSpeed)||0),limit=Number.isFinite(o.limit)&&o.limit>0?o.limit/3.6:set,headway=clamp(Number(o.headway)||2,1.5,2.5),desiredGap=4+headway*speed,lead=o.lead&&Number.isFinite(o.lead.gap)&&Number.isFinite(o.lead.leadSpeed)?o.lead:null;
+ let target=Math.min(set,limit),mode='cruise';if(lead){const follow=clamp(lead.leadSpeed+(lead.gap-desiredGap)*.35,0,target);if(follow<target){target=follow;mode='follow'}if(lead.gap<=4||lead.leadSpeed<0){target=0;mode='follow'}}
+ const error=target-speed,hold=target<.2&&speed<.25,throttle=error>.35?clamp(error*.32,.08,1):0,brake=hold?1:error<-.4?clamp(-error*.30,.08,1):0;
+ return {model:'acc-v1',target,mode,desiredGap,gap:lead?.gap??null,throttle,brake};
+}
+const api={adaptiveCruise,hud,navigation,voiceGuide,trafficProfile,cruiseFactor,clock,front,surroundings,create,duration,arrival,alternatives};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaDriver=api;
 })(typeof window!=="undefined"?window:globalThis);
