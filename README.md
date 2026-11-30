@@ -342,3 +342,7 @@ Livro-caixa local em centavos inteiros com saldo de abertura migrado da carteira
 ## DEV 0.81 — mercado de veículos
 
 Compra de cinco categorias, novos e usados (exceto veículo inicial), revenda com depreciação por quilometragem e desgaste, financiamento didático de novos: entrada de 30%, acréscimo de 12% sobre principal, seis pagamentos manuais sem vencimentos/juros de mora. Veículos vinculados à empresa, em operação autônoma ou com dívida não podem ser vendidos. Lançamentos de venda e parcelas integrados ao extrato. Um exemplar de cada categoria, catálogo e valores fictícios, sem negociação real. PROD preservada.
+
+## DEV 0.83 — contratos dinâmicos
+
+Seis ofertas diárias determinísticas nos corredores regionais e circuito de treinamento, renovadas à meia-noite UTC. Bônus variável, requisitos de veículo próprio vinculado, prazo em tempo de condução simulado (pausa não conta) e redução de 50% do bônus por atraso. Recompensa-base mantida, pagamento único por oferta, histórico e integração econômica. Contratos fixos preservados. Ofertas fictícias, sem demanda real nem retomada de contrato ativo após recarregar. PROD preservada.
