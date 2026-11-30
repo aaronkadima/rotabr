@@ -11,6 +11,9 @@ const contracts=[
 const CYCLE=86400000;
 const templates=[{corridor:"belem",name:"Distribuição amazônica",vehicles:["van","pickup","truck"],bonus:190,minutes:45},{corridor:"recife",name:"Encomendas costeiras",vehicles:["hatch","moto","van"],bonus:120,minutes:22},{corridor:"brasilia",name:"Suprimentos administrativos",vehicles:["hatch","van","pickup"],bonus:210,minutes:50},{corridor:"bh",name:"Componentes industriais",vehicles:["pickup","van","truck"],bonus:200,minutes:40},{corridor:"curitiba",name:"Distribuição metropolitana",vehicles:["hatch","van","pickup"],bonus:180,minutes:38},{corridor:"training",name:"Expedição local didática",vehicles:["hatch","moto","van","pickup","truck"],bonus:60,minutes:8}];
 function dynamicOffers(day){if(!Number.isSafeInteger(day)||day<0)return [];return templates.map((t,i)=>{const factor=85+((day*17+i*29)%41);return {...t,vehicles:[...t.vehicles],id:"daily-"+day+"-"+i,bonus:Math.round(t.bonus*factor/100),deadline:t.minutes*60,expires:(day+1)*CYCLE,dynamic:true}})}
+const capacities={hatch:{passengers:3,cargo:120},van:{passengers:6,cargo:450},pickup:{passengers:3,cargo:350},moto:{passengers:0,cargo:25},truck:{passengers:0,cargo:3500}};
+function manifest(key,kind,quantity,baseReward=0){const cap=capacities[key];if(!cap||!["passengers","cargo"].includes(kind)||!Number.isInteger(quantity)||quantity<1||quantity>cap[kind]||!Number.isFinite(baseReward)||baseReward<0)throw Error("Quantidade ou modalidade incompatível com o veículo.");const mass=kind==="passengers"?quantity*75:quantity,ratio=quantity/cap[kind],reward=Math.round(baseReward*(.65+.55*ratio));return {key,kind,quantity,capacity:cap[kind],mass,reward,phase:"waiting"}}
+function transportJob(plan){let phase="waiting";return {pickup(){if(phase!=="waiting")return false;phase="onboard";return true},deliver(){if(phase!=="onboard")return null;phase="delivered";return plan.reward},snapshot(){return {...plan,phase,loadedMass:phase==="onboard"?plan.mass:0}}}}
 const money=n=>Number.isFinite(n)?Math.max(0,Math.min(n,1e12)):0;
 const categories={delivery:"Entregas",bonus:"Bônus de contrato",fine:"Multas",toll:"Pedágios",energy:"Energia / combustível",service:"Serviços rodoviários",vehicle:"Aquisição de veículos",vehicleSale:"Venda de veículos",installment:"Parcelas de financiamento",maintenance:"Manutenção",hire:"Contratação",dispatch:"Despacho autônomo",staffRevenue:"Receita autônoma"};
 function ledger(wallet,now=()=>Date.now()){
@@ -39,5 +42,5 @@ function mount(company,opts){const $=id=>document.getElementById(id),dialog=$("c
  function open(){opts.clear();render();if(!dialog.open)dialog.showModal()}
  $("companyOpen").onclick=$("companyGarage").onclick=open;$("companyClose").onclick=()=>{opts.clear();dialog.close();opts.focus()};$("companyCreate").onclick=()=>{if(opts.active())return;const r=company.register($("companyInput").value);$("companyStatus").textContent=r.message;render()};return {open,render}
 }
-const api={contracts,create,mount,ledger,categories,dynamicOffers,CYCLE};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaCompany=api;
+const api={contracts,create,mount,ledger,categories,dynamicOffers,CYCLE,capacities,manifest,transportJob};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaCompany=api;
 })(typeof window!=="undefined"?window:globalThis);

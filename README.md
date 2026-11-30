@@ -346,3 +346,7 @@ Compra de cinco categorias, novos e usados (exceto veículo inicial), revenda co
 ## DEV 0.83 — contratos dinâmicos
 
 Seis ofertas diárias determinísticas nos corredores regionais e circuito de treinamento, renovadas à meia-noite UTC. Bônus variável, requisitos de veículo próprio vinculado, prazo em tempo de condução simulado (pausa não conta) e redução de 50% do bônus por atraso. Recompensa-base mantida, pagamento único por oferta, histórico e integração econômica. Contratos fixos preservados. Ofertas fictícias, sem demanda real nem retomada de contrato ativo após recarregar. PROD preservada.
+
+## DEV 0.84 — transporte de passageiros e cargas
+
+Manifesto opcional nas operações comuns, com passageiros ou carga em kg, validação de capacidade didática por categoria, embarque/coleta e desembarque/entrega nos pontos existentes, remuneração conforme ocupação, massa aplicada ao modelo longitudinal e diagnóstico. Entrega convencional e contratos empresariais preservados. Passageiros modelados como 75 kg por pessoa, capacidade estimada; sem animação de passageiros, transporte coletivo dirigível ou múltiplas paradas, sem homologação real. PROD preservada.
