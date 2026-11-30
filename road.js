@@ -68,6 +68,7 @@ function laneChangePlan(cars,player,length,dt,curvature,grip=1,ramps=false,netwo
  }
  for(const c of work){
   if(c.waiting){c.maneuver=null;c.offset=c.lane;continue}
+  if(network&&typeof network==='object'&&network.toll&&!c.branchId&&Math.abs(c.s-network.toll.s)<network.toll.approach+65&&!c.maneuver)continue;
   if(c.maneuver){
    const m=c.maneuver;c.signal=Math.abs(m.target)<Math.abs(c.lane)?"←":"→";
    if(m.age<.8&&!available(c,m.target)){c.maneuver=null;c.signal="";c.offset=c.lane;c.changeCooldown=2;continue}
