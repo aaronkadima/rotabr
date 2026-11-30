@@ -10,3 +10,7 @@ const o={...base,brake:false,throttle:true,speed:10,dt:.02};let s=D.advance(null
 }
 
 assert.equal(Object.is(D.advance(null,{...base,speed:0,grade:.1}).accel,-0),false);
+
+{
+const o={key:'hatch',mass:1250,curbMass:1250,ax:0,ay:0,grade:0,dt:1/60};let s=D.suspensionStep(null,o);assert.equal(s.wheels.length,4);assert(Math.abs(s.wheels.reduce((n,w)=>n+w.load,0)-1250*9.81)<1e-7);assert(s.wheels.every(w=>Math.abs(w.compression-.09)<1e-9));for(let i=0;i<180;i++)s=D.suspensionStep(s,{...o,ax:-4,ay:3});assert(s.front>s.rear);assert(s.pitch>0);assert(s.wheels.find(w=>w.id==='frontLeft').load>s.wheels.find(w=>w.id==='frontRight').load);for(let i=0;i<180;i++)s=D.suspensionStep(s,o);assert(Math.abs(s.pitch)<1e-6);let loaded=null;for(let i=0;i<180;i++)loaded=D.suspensionStep(loaded,{...o,mass:1370});assert(loaded.heave<0);assert(loaded.wheels.every(w=>w.compression>w.static));let rough=null;for(let i=0;i<60;i++)rough=D.suspensionStep(rough,{...o,s:240+i*.2,road:D.roughness});assert(rough.roughness>0);assert(rough.wheels.every(w=>Number.isFinite(w.force)&&w.compression>=0&&w.compression<=w.travel));assert.equal(D.roughness(0),0);assert.equal(D.suspensionStep(null,{...o,key:'moto'}).wheels.length,2);for(const key of Object.keys(D.suspensionProfiles)){const r=D.suspensionStep(null,{...o,key,ax:-8,ay:7,dt:.1});assert(r.wheels.every(w=>Number.isFinite(w.force)&&w.load>0));assert(Math.abs(r.wheels.reduce((n,w)=>n+w.load,0)-r.total)<1e-7)}console.log('PASS: suspension load conservation, transient response, damping, payload sag, roughness and motorcycle');
+}
