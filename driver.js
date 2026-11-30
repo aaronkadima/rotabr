@@ -132,5 +132,27 @@ function parkingMarkup(v){
  for(const dx of [-W,W])m+='<path d="M'+fmt(100+dx)+' '+fmt(100+L+10)+' Q'+fmt(100+dx-v.steer*10)+' 155 '+fmt(100+dx-v.steer*24)+' 182" fill="none" stroke="#8bc9b3" stroke-width="1.5" stroke-dasharray="4 3"/>';
  return m+rect(0,0,v.width,v.length,0,'#357c91')+'<path d="M94 94L100 87 106 94" stroke="#fff" fill="none" stroke-width="2"/>';
 }
-const api={parking,parkingMarkup,laneKeep,emergencyBrake,adaptiveCruise,hud,navigation,voiceGuide,trafficProfile,cruiseFactor,clock,front,surroundings,create,duration,arrival,alternatives};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaDriver=api;
+/* Single arbitration point for longitudinal and lateral simulated assistance. */
+function coordinateADAS(o={}){
+ const manual=o.manual||{},acc=o.acc,lka=o.lka,aeb=o.aeb,s=o.surround||{},fresh=!!o.fresh;
+ const steer=clamp(Number(manual.steer)||0,-1,1),reverse=!!manual.reverse,manualLong=!!manual.throttle||!!manual.brake||reverse,manualLat=Math.abs(steer)>.05||!!manual.signal;
+ const emergency=!!(fresh&&!reverse&&aeb?.brake>0),cruise=!!(fresh&&!manualLong&&!emergency&&acc),correction=clamp(Number(lka?.command)||0,-.42,.42),side=correction<0?'left':'right',blocked=!!(correction&&fresh&&s[side]&&(s[side].blind||s[side].approach||s[side].level==='critical'));
+ const lateral=!!(fresh&&!reverse&&!manualLat&&!emergency&&!blocked&&lka?.mode==='correcting'&&correction);
+ const throttleDemand=emergency?0:cruise?clamp(acc.throttle||0,0,1):manual.throttle&&!manual.brake?1:0,brakeDemand=emergency?1:cruise?clamp(acc.brake||0,0,1):manual.brake?1:0;
+ return {model:'adas-v1',longitudinal:emergency?'aeb':cruise?'acc':'manual',lateral:lateral?'lka':'manual',throttle:throttleDemand>0&&brakeDemand===0,brake:brakeDemand>0,reverse:reverse&&!emergency,steer:lateral?correction:steer,throttleDemand:brakeDemand>0?0:throttleDemand,brakeDemand,cancelACC:!!acc&&(emergency||manualLong||!fresh),lkaBlocked:blocked&&lka?.mode==='correcting',fresh};
+}
+function adasPriority(o={}){
+ const s=o.surround||{},a=o.alert,park=o.parking,side=['left','right','rear'].find(k=>s[k]?.level==='critical');
+ if(o.control?.longitudinal==='aeb')return {source:'aeb',level:'critical',text:'AEB · frenagem automática',pan:0};
+ if(a?.level==='critical')return {source:'front',level:'critical',text:'Radar frontal · freie',pan:0};
+ if(side)return {source:'surround',level:'critical',text:'Risco '+({left:'à esquerda',right:'à direita',rear:'na traseira'}[side]),pan:side==='left'?-.85:side==='right'?.85:0};
+ if(park?.visible&&park.level==='critical')return {source:'parking',level:'critical',text:'Estacionamento · obstáculo próximo',pan:0};
+ if(a?.level==='warning')return {source:'front',level:'warning',text:'Radar frontal · atenção',pan:0};
+ if(o.control?.lkaBlocked)return {source:'lka',level:'warning',text:'LKA · correção bloqueada por veículo lateral',pan:0};
+ if(o.control?.lateral==='lka')return {source:'lka',level:'warning',text:'LKA · correção lateral',pan:0};
+ if(park?.visible&&park.level==='warning')return {source:'parking',level:'warning',text:'Estacionamento · atenção',pan:0};
+ if(o.control?.longitudinal==='acc')return {source:'acc',level:'info',text:'ACC · controle longitudinal',pan:0};
+ return {source:'none',level:'clear',text:'ADAS · monitoramento',pan:0};
+}
+const api={coordinateADAS,adasPriority,parking,parkingMarkup,laneKeep,emergencyBrake,adaptiveCruise,hud,navigation,voiceGuide,trafficProfile,cruiseFactor,clock,front,surroundings,create,duration,arrival,alternatives};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaDriver=api;
 })(typeof window!=="undefined"?window:globalThis);

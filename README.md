@@ -290,3 +290,7 @@ Assistência lateral didática opcional, desativada por padrão, em condução g
 ## DEV 0.68 — estacionamento assistido e visão 360°
 
 Acione 360° no cabeçalho ou O durante a condução. Exibe vista superior esquemática local, quatro setores de proximidade (frente, traseira, esquerda, direita), guias traseiras indicativas do comando, alerta por distância e bipes progressivos quando o som estiver ativo. Visualização suspensa acima de 15 km/h, em pausa, diálogos, motocicleta, balsa e prévia geográfica. Permite continuar dirigindo, sem modal. Obstáculos provenientes dos atores simulados; não representa imagens ópticas de quatro câmeras nem todos os objetos decorativos. Não executa estacionamento automático nem garante ausência de contato. Testes de projeção, distâncias e abertura/fechamento da vista adicionados. PROD preservada.
+
+## DEV 0.69 — coordenação ADAS
+
+Arbitragem central de comandos longitudinais e laterais: AEB tem prioridade sobre ACC, bloqueia correção LKA durante frenagem de emergência, direção manual/seta têm prioridade sobre LKA, e ocupação/aproximação do lado da correção suspende LKA. Radar desatualizado (>0,6 s) suspende comandos automáticos; controles manuais permanecem disponíveis. Diagnóstico por fonte prioritária, contadores de episódios por missão (não são contagem de colisões evitadas) e redução de concorrência sonora de estacionamento e alertas laterais. Sem direção autônoma, sem validação de sistemas reais. Testes unitários de conflitos e integração de diagnóstico no navegador adicionados. PROD preservada.
