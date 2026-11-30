@@ -155,5 +155,13 @@ function adasPriority(o={}){
  if(o.control?.longitudinal==='acc')return {source:'acc',level:'info',text:'ACC · controle longitudinal',pan:0};
  return {source:'none',level:'clear',text:'ADAS · monitoramento',pan:0};
 }
-const api={coordinateADAS,adasPriority,parking,parkingMarkup,laneKeep,emergencyBrake,adaptiveCruise,hud,navigation,voiceGuide,trafficProfile,cruiseFactor,clock,front,surroundings,create,duration,arrival,alternatives};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaDriver=api;
+const WEATHER_PRESETS={clear:{temperature_2m:26,precipitation:0,weather_code:0,cloud_cover:15,wind_speed_10m:8},rain:{temperature_2m:23,precipitation:2,weather_code:63,cloud_cover:90,wind_speed_10m:18},storm:{temperature_2m:21,precipitation:12,weather_code:95,cloud_cover:100,wind_speed_10m:40},fog:{temperature_2m:17,precipitation:0,weather_code:45,cloud_cover:85,wind_speed_10m:4}};
+function weatherModel(w,source='Open-Meteo'){
+ if(!w||!['temperature_2m','precipitation','weather_code','cloud_cover','wind_speed_10m'].every(k=>Number.isFinite(w[k]))||w.precipitation<0||w.wind_speed_10m<0)throw Error('Meteorologia incompleta');
+ const code=w.weather_code,cloud=clamp(w.cloud_cover/100,0,1),storm=code>=95&&code<=99,fog=code===45||code===48,rain=w.precipitation>0||code>=51&&code<=99,rate=w.precipitation,wet=rain?clamp(.25+Math.sqrt(rate)*.17+(storm?.2:0),.25,1):0;
+ return {source,kind:storm?'storm':fog?'fog':rain?'rain':cloud>.7?'cloudy':'clear',label:storm?'Tempestade':fog?'Neblina':rain?'Chuva':cloud>.7?'Nublado':'Tempo seco',temperature:w.temperature_2m,wind:w.wind_speed_10m,cloud,wet,rain:rain?clamp(.18+Math.sqrt(rate)*.17,.18,.85):0,visibility:fog?180:storm?350:rain?Math.max(500,2500-rate*100):5000,day:w.is_day!==0,stamp:typeof w.time==='string'?w.time:''};
+}
+function weatherPreset(mode,day=true){return weatherModel({...WEATHER_PRESETS[mode]||WEATHER_PRESETS.clear,is_day:day?1:0},'Cenário simulado')}
+function weatherTransition(state,target,dt){dt=clamp(Number(dt)||0,0,1);const approach=(a,b,tau)=>a+(b-a)*(1-Math.exp(-dt/tau));return {wet:approach(state.wet,target.wet,target.wet>state.wet?12:65),rain:approach(state.rain,target.rain,3),visibility:approach(state.visibility,target.visibility,5),cloud:approach(state.cloud,target.cloud,8)}}
+const api={weatherModel,weatherPreset,weatherTransition,coordinateADAS,adasPriority,parking,parkingMarkup,laneKeep,emergencyBrake,adaptiveCruise,hud,navigation,voiceGuide,trafficProfile,cruiseFactor,clock,front,surroundings,create,duration,arrival,alternatives};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaDriver=api;
 })(typeof window!=="undefined"?window:globalThis);

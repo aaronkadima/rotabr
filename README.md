@@ -314,3 +314,7 @@ Cenário local: volumetria baseada em altura, número de pavimentos e min_height
 ## DEV 0.74 — vegetação regional e biomas
 
 Seis perfis artísticos selecionáveis antes da missão: Amazônia, Cerrado, Caatinga, Mata Atlântica, Pantanal e Pampa. Diferenciação de altura, densidade, forma de copa, paleta e solo no cenário local. Presets regionais dos corredores conhecidos; rotas personalizadas e didáticas usam perfil genérico não classificado. Modo econômico reduz densidade e complexidade geométrica. Árvores OSM no mapa 3D conservam posições e alturas estimadas e recebem o perfil artístico. Não constitui classificação geoespacial oficial de biomas, inventário de espécies ou cobertura vegetal real; seleção manual permite explorar outros estilos. Testes unitários de determinismo e LOD. PROD preservada.
+
+## DEV 0.75 — meteorologia dinâmica
+
+Tempo local Open-Meteo com fuso automático ou cenários didáticos selecionáveis (seco, chuva, tempestade, neblina). Modelo contínuo de umedecimento/secagem da pista, intensidade de chuva, nebulosidade e visibilidade aproximada; a aderência automática e AEB usam a umidade existente. Atualização por deslocamento de mais de 3 km ou falha, verificada a cada 180 s de simulação; dados anteriores são mantidos e rotulados se indisponíveis. Proteção contra respostas de consultas antigas. Efeitos visuais no mapa e cenário local. A visibilidade e a umidade são aproximações didáticas, vento informado sem modelo aerodinâmico dedicado, não previsão de condições reais de segurança rodoviária. PROD preservada.
