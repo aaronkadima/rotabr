@@ -350,3 +350,7 @@ Seis ofertas diárias determinísticas nos corredores regionais e circuito de tr
 ## DEV 0.84 — transporte de passageiros e cargas
 
 Manifesto opcional nas operações comuns, com passageiros ou carga em kg, validação de capacidade didática por categoria, embarque/coleta e desembarque/entrega nos pontos existentes, remuneração conforme ocupação, massa aplicada ao modelo longitudinal e diagnóstico. Entrega convencional e contratos empresariais preservados. Passageiros modelados como 75 kg por pessoa, capacidade estimada; sem animação de passageiros, transporte coletivo dirigível ou múltiplas paradas, sem homologação real. PROD preservada.
+
+## DEV 0.85 — gestão empresarial e frota
+
+Painel gerencial com estado por veículo vinculado, motorista e tempo restante das operações autônomas, utilização instantânea, disponibilidade, conservação média, quilometragem acumulada, estimativas de revisão/revenda, saldo devedor e resultado acumulado. Indicadores recentes de contratos manuais e despachos autônomos, atualização em tempo real no diálogo e diagnóstico. Não representa utilização histórica, quilometragem exclusivamente empresarial nem contabilidade fiscal; mantém limite de um veículo por categoria e persistência local. PROD preservada.
