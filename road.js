@@ -178,7 +178,7 @@ function rampDrive(state,next,control,vehicle,reconnect=false){
  return {s,offset:clamp(offset,-7.2+margin,inAux(s)?auxMax:mainMax),speed,branch:false};
 }
 const LOOP={straight:450,radius:65,length:900+130*Math.PI};
-function wrapS(s,length){return ((s%length)+length)%length}
+function wrapS(s,length){if(s>=0&&s<length)return s;const r=s%length;return r<0?r+length:r===0?0:r}
 function loopGap(from,to,length,dir=1){return wrapS((to-from)*dir,length)}
 function loopSeparation(a,b,length){return Math.min(loopGap(a,b,length),loopGap(b,a,length))}
 function loopPose(s,reverse=false){const R=LOOP.radius,L=LOOP.straight,C=Math.PI*R;let t=wrapS(reverse?-s:s,LOOP.length),x,z,tx,tz;if(t<L){x=0;z=t;tx=0;tz=1}else if(t<L+C){const a=(t-L)/R;x=R*(1-Math.cos(a));z=L+R*Math.sin(a);tx=Math.sin(a);tz=Math.cos(a)}else if(t<2*L+C){x=2*R;z=2*L+C-t;tx=0;tz=-1}else{const a=(t-2*L-C)/R;x=R*(1+Math.cos(a));z=-R*Math.sin(a);tx=-Math.sin(a);tz=-Math.cos(a)}return {x,z,tx:reverse?-tx:tx,tz:reverse?-tz:tz}}
