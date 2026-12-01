@@ -225,3 +225,38 @@ body.economy #rain{animation-duration:.65s}body.economy #digitalDash{box-shadow:
 }
 
 #devInspectionGuide[hidden]{display:none!important}#devInspectionGuide{margin-top:8px;padding:8px 10px;border:1px solid #526873;border-radius:8px;font-size:12px;background:#152631}#devInspectionGuide summary{cursor:pointer;color:#a9e5d5;font-weight:650}#devInspectionGuide p{font-size:12px;line-height:1.45;margin:7px 0}#devInspectionGuide small{font-size:11px;line-height:1.4}
+
+
+/* DEV 0.94 r16: reserve a central instrument panel and flank it with touch controls
+   on sufficiently wide, low landscape screens. Narrow/portrait layouts stay unchanged. */
+@media(pointer:coarse) and (orientation:landscape) and (min-width:800px) and (max-height:460px){
+ body.driving:not(:has(#geoWorld.preview)){
+  --touch-height:0px;
+  --dash-height:138px;
+  --edge: max(6px, env(safe-area-inset-left), env(safe-area-inset-right));
+  --touch-wing:100px;
+ }
+ body.driving:not(:has(#geoWorld.preview)) #digitalDash{
+  left:calc(var(--edge) + var(--touch-wing));right:calc(var(--edge) + var(--touch-wing));
+  grid-template-columns:minmax(150px,1fr) minmax(0,1.6fr) minmax(145px,1fr);
+ }
+ body.driving:not(:has(#geoWorld.preview)) #touch{
+  height:var(--dash-height);bottom:max(8px,env(safe-area-inset-bottom));
+ }
+ body.driving:not(:has(#geoWorld.preview)) #touch .touch-steer,
+ body.driving:not(:has(#geoWorld.preview)) #touch .touch-aux,
+ body.driving:not(:has(#geoWorld.preview)) #touch .touch-pedals{
+  position:absolute;gap:4px;
+ }
+ body.driving:not(:has(#geoWorld.preview)) #touch .touch-steer{left:0;bottom:0}
+ body.driving:not(:has(#geoWorld.preview)) #touch .touch-aux{left:0;bottom:48px}
+ body.driving:not(:has(#geoWorld.preview)) #touch .touch-pedals{
+  right:0;bottom:0;display:grid;grid-template-columns:repeat(2,44px);
+ }
+ body.driving:not(:has(#geoWorld.preview)) #touch button{width:44px;min-width:44px;height:44px;min-height:44px}
+ body.driving:not(:has(#geoWorld.preview)) #touch button[data-key="w"]{
+  grid-column:1/-1;grid-row:1;width:92px;
+ }
+ body.driving:not(:has(#geoWorld.preview)) #digitalDash .dash-actions{flex-wrap:wrap}
+ body.driving:not(:has(#geoWorld.preview)) #digitalDash .dash-route{gap:2px}
+}
