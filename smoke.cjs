@@ -99,6 +99,11 @@ const { chromium } = require('playwright');
   await page.locator('#settingsOpen').click();await page.locator('#geoDetails').check();await page.locator('#settingsClose').click();await page.waitForFunction(()=>window.RotaDebug.snapshot().geo?.details===true&&window.RotaDebug.snapshot().geo?.treeCount>=1,{},{timeout:15000});
   await page.waitForFunction(()=>window.RotaDebug.snapshot().geo?.vehicleDetail==='full',{},{timeout:15000});
   console.log('PASS: map materials, mapped tree, detail switch and full player geometry');
+  await page.locator('#settingsOpen').click();await page.locator('#qualityMode').click();await page.locator('#settingsClose').click();
+  await page.waitForFunction(()=>{const g=window.RotaDebug.snapshot().geo;return g?.economy===true&&g.tunnelSections>=1&&g.bridgeSections>=1&&g.warehouseModels>=1&&g.terminalModels>=2&&g.buildingsOn&&g.details},{},{timeout:20000});
+  await page.locator('#settingsOpen').click();await page.locator('#qualityMode').click();await page.locator('#settingsClose').click();
+  await page.waitForFunction(()=>{const g=window.RotaDebug.snapshot().geo;return g?.economy===false&&g.tunnelSections>=1&&g.bridgeSections>=1&&g.warehouseModels>=1&&g.terminalModels>=2&&g.buildingsOn&&g.details},{},{timeout:20000});
+  console.log('PASS: mapped infrastructure retained across economy and full quality switches');
   if(await page.locator('[data-geo-theme]').count()!==3)throw Error('Missing theme selectors');await page.locator('#settingsOpen').click();await page.locator('[data-geo-theme=urban]').click();await page.locator('#geoRelief').uncheck();await page.locator('#settingsClose').click();
   const nextStart=await page.evaluate(()=>window.RotaDebug.snapshot().player.s);await page.keyboard.down('w');
   try{
