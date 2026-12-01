@@ -43,6 +43,8 @@ function mappedTunnel(e,pts,bucket){
  const ranges=R.tunnelRanges(pts,p=>nearest(v(p.x,0,p.z)),s=>sample(s).d);if(!ranges.length)return false;
  const half=Math.max(4.6,Math.min(12,tagNum(t.width,Math.max(2,tagNum(t.lanes,2))*3.6)/2+.8)),clearance=Math.max(4.8,Math.min(6.5,tagNum(t.maxheight,5.5))),wall=mat("mapped tunnel lining","#82888a",.03,.86),concrete=mat("mapped tunnel concrete","#b1b1a8",.02,.85),lamp=mat("mapped tunnel luminaires","#fff0d2",0,.6);
  lamp.emissiveColor=new B.Color3(1,.82,.55);const edge=(s,x)=>{const q=sample(s);return q.p.add(q.n.scale(x))};
+ // End frames mark the modeled enclosure, not surveyed portal dimensions.
+ for(const range of ranges)for(const s of [range.start,range.end]){const q=sample(s);for(const side of [-1,1])cube("OSM tunnel end frame",.75,clearance+.45,.65,edge(s,side*half).add(v(0,(clearance+.45)/2,0)),concrete,bucket,q.yaw);cube("OSM tunnel end lintel",2*half+.75,.45,.65,q.p.add(v(0,clearance+.225,0)),concrete,bucket,q.yaw)}
  for(const range of ranges){for(const q of R.tunnelSections(range.start,range.end,economy)){const a=edge(q.start,0),b=edge(q.end,0);for(const side of [-1,1]){segment(edge(q.start,side*half),edge(q.end,side*half),.45,clearance,wall,bucket,"OSM tunnel sidewall",clearance/2);segment(edge(q.start,side*(half-.35)),edge(q.end,side*(half-.35)),.55,.14,concrete,bucket,"OSM tunnel walkway",.07)}segment(a,b,2*half+.45,.45,wall,bucket,"OSM tunnel ceiling",clearance+.225);if(q.lamp)for(const side of [-1,1]){const s=(q.start+q.end)/2,p=edge(s,side*half*.55);cube("OSM tunnel luminaire",.55,.10,1.7,p.add(v(0,clearance-.12,0)),lamp,bucket,sample(s).yaw)}}}
  tunnels.set(e.type+":"+e.id,ranges.map(r=>({...r,clearance,halfWidth:half,source:"OSM · seção estimada"})));return true;
 }
