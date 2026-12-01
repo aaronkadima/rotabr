@@ -260,3 +260,27 @@ body.economy #rain{animation-duration:.65s}body.economy #digitalDash{box-shadow:
  body.driving:not(:has(#geoWorld.preview)) #digitalDash .dash-actions{flex-wrap:wrap}
  body.driving:not(:has(#geoWorld.preview)) #digitalDash .dash-route{gap:2px}
 }
+
+/* DEV 0.94 r23 — retain readable arrival and maneuver, separate rear view from HUD. */
+#digitalDash .dash-trip{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+#digitalDash #dashArrival{grid-column:1/-1;font-size:12px;line-height:1.2;white-space:nowrap}
+#digitalDash #dashManeuver{-webkit-line-clamp:2;overflow-wrap:break-word}
+@media(max-width:760px),(pointer:coarse){
+ #digitalDash #dashArrival{font-size:10px}
+ #digitalDash #dashManeuver{font-size:11px;line-height:1.15}
+ #digitalDash .gps-instruction{align-items:flex-start}
+ #digitalDash .dash-trip{grid-template-columns:minmax(0,1fr)}
+ #digitalDash .dash-trip span{overflow-wrap:normal}
+}
+@media(pointer:coarse) and (orientation:landscape){
+ #digitalDash .dash-trip{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:2px 4px}
+ #digitalDash #dashArrival{font-size:11px}
+ #digitalDash #dashRoad{letter-spacing:0}
+}
+@media(pointer:coarse) and (orientation:landscape) and (min-width:800px) and (max-height:460px){
+ #cockpitArt:not([data-vehicle="moto"]) #cpRearUnit{transform:translate(-405px,54px)}
+ #cockpitArt:not([data-vehicle="moto"]) #cpRearStem{visibility:hidden}
+ #digitalDash .dash-trip #dashArrival{grid-column:auto}
+ #digitalDash .dash-trip span{font-size:10px}
+ #digitalDash #dashSpecific{line-height:1.15;letter-spacing:0}
+}
