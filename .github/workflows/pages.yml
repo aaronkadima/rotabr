@@ -27,6 +27,9 @@ jobs:
       dev_visuals_sha: ${{ steps.build_stamp.outputs.dev_visuals_sha }}
       dev_context_sha: ${{ steps.build_stamp.outputs.dev_context_sha }}
       dev_driver_sha: ${{ steps.build_stamp.outputs.dev_driver_sha }}
+      dev_mobile_sha: ${{ steps.build_stamp.outputs.dev_mobile_sha }}
+      dev_cockpit_sha: ${{ steps.build_stamp.outputs.dev_cockpit_sha }}
+      dev_style_sha: ${{ steps.build_stamp.outputs.dev_style_sha }}
     steps:
       - name: Checkout production
         uses: actions/checkout@v4
@@ -36,7 +39,7 @@ jobs:
       - name: Checkout development
         uses: actions/checkout@v4
         with:
-          ref: 39ffdc95f5e85a0b30b1ae514800d2f068a78778
+          ref: 5a6b6dcc4e52861ab6c0c81d89fce4724ab3bc66
           path: development
       - uses: actions/setup-node@v4
         with:
@@ -161,6 +164,9 @@ jobs:
           echo "dev_visuals_sha=$(sha256sum site/dev/visuals.js | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
           echo "dev_context_sha=$(sha256sum site/dev/context.js | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
           echo "dev_driver_sha=$(sha256sum site/dev/driver.js | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "dev_mobile_sha=$(sha256sum site/dev/mobile-ui.js | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "dev_cockpit_sha=$(sha256sum site/dev/cockpit.js | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "dev_style_sha=$(sha256sum site/dev/style.css | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/configure-pages@v5
       - name: Install browser smoke test dependencies
         run: |
@@ -236,8 +242,11 @@ jobs:
               [ "$(public_sha marine.js "build=$revision")" = '${{ needs.validate-and-build.outputs.dev_marine_sha }}' ] && \
               [ "$(public_sha visuals.js "build=$revision")" = '${{ needs.validate-and-build.outputs.dev_visuals_sha }}' ] && \
               [ "$(public_sha context.js "build=$revision")" = '${{ needs.validate-and-build.outputs.dev_context_sha }}' ] && \
-              [ "$(public_sha driver.js "build=$revision")" = '${{ needs.validate-and-build.outputs.dev_driver_sha }}' ]; then
-              echo "Public DEV $version revision $revision and HTML/game/audio contents confirmed; infra/road/geomap/atlas/marine/visuals/context/driver contents confirmed"; exit 0
+              [ "$(public_sha driver.js "build=$revision")" = '${{ needs.validate-and-build.outputs.dev_driver_sha }}' ] && \
+              [ "$(public_sha mobile-ui.js "build=$revision")" = '${{ needs.validate-and-build.outputs.dev_mobile_sha }}' ] && \
+              [ "$(public_sha cockpit.js "build=$revision")" = '${{ needs.validate-and-build.outputs.dev_cockpit_sha }}' ] && \
+              [ "$(public_sha style.css "build=$revision")" = '${{ needs.validate-and-build.outputs.dev_style_sha }}' ]; then
+              echo "Public DEV $version revision $revision and HTML/game/audio contents confirmed; infra/road/geomap/atlas/marine/visuals/context/driver/mobile/cockpit/style contents confirmed"; exit 0
             fi
             sleep 5
           done
