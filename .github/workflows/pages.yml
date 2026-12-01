@@ -39,7 +39,7 @@ jobs:
       - name: Checkout development
         uses: actions/checkout@v4
         with:
-          ref: 5a6b6dcc4e52861ab6c0c81d89fce4724ab3bc66
+          ref: 80c64da477a3bc847ce9c889b60f5cf04cdf4973
           path: development
       - uses: actions/setup-node@v4
         with:
@@ -198,6 +198,7 @@ jobs:
             development/rotabr-atlas-smoke.png
             development/rotabr-mobile-portrait.png
             development/rotabr-mobile-landscape.png
+            development/rotabr-mobile-compact.png
             development/rotabr-rail-smoke.png
             development/rotabr-ship-smoke.png
             development/rotabr-driver-smoke.png
