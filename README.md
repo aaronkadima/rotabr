@@ -403,3 +403,8 @@ Complemento DEV 0.93: transferência do movimento vertical, inclinação longitu
 ## DEV 0.94 — áudio espacial procedural
 
 Motor dependente de rotação ou velocidade (elétrico), ruído de pneus, vento e chuva com atenuação no cockpit. Até três veículos próximos com ganho por distância e panorama estéreo relativo à orientação do jogador, alcance simulado de 100 m, fallback mono. Web Audio iniciado por interação; silenciamento em pausa, diálogos, página oculta, parada e exploração de mapa. Alertas existentes preservados. Sons sintéticos, não gravações, sem HRTF, sem alteração física. Testes unitários de mixagem, panorama e silenciamento; avaliação auditiva e publicação pendentes.
+
+
+## Revisão corretiva DEV 0.94 — lote 1: audibilidade e volume
+
+Volume ajustável 0–100% nas configurações, persistido localmente, ganho do motor aumentado de 0,035 para 0,09 e atenuação no cockpit reduzida de 45% para 20%. Ruídos de pneus, vento, chuva e alertas reforçados dentro de limites de ganho; volume zero silencia também os novos alertas. Som permanece opt-in. Valores artísticos, não calibração em dB SPL. Teste auditivo em dispositivo real ainda necessário. Os demais recursos (túnel geográfico, armazéns, água, iluminação e continuidade) exigem lotes corretivos próprios; não confundir implantação de módulos com integração visual completa.
