@@ -192,6 +192,23 @@ function tunnelSections(start,end,low=false){
  const n=Math.ceil((end-start)/(low?12:8));return Array.from({length:n},(_,i)=>({start:start+(end-start)*i/n,end:start+(end-start)*(i+1)/n,lamp:i%(low?2:2)===0}))
 }
 // Common visual section: clear carriageway, deck below driving surface and edge barriers.
+// Schematic grade-separated crossing; not surveyed clearance or foundation data.
+function crossingBridge(points,project,tangent,low=false){
+ if(!Array.isArray(points)||points.length<2||points.length>120||points.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.z)))return [];
+ const segments=[];let length=0,crosses=false;
+ for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],dx=b.x-a.x,dz=b.z-a.z,L=Math.hypot(dx,dz);if(L<.5)continue;length+=L;if(length>600)return [];
+ const pa=project(a),pb=project(b),mid=project({x:(a.x+b.x)/2,z:(a.z+b.z)/2}),t=tangent(mid.s);
+ if(![pa.offset,pb.offset,pa.d,pb.d,mid.s,t.x,t.z].every(Number.isFinite))return [];
+ if(pa.offset*pb.offset<=0&&Math.abs(pa.offset-pb.offset)>=6&&Math.abs(dx*t.x+dz*t.z)/L<.75){const k=Math.abs(pa.offset)/(Math.abs(pa.offset)+Math.abs(pb.offset)),at=project({x:a.x+dx*k,z:a.z+dz*k});if(at.d<=5)crosses=true}
+ segments.push({a,b,L,start:length-L});
+ }
+ if(!crosses)return [];
+ const out=[];for(const {a,b,L,start} of segments){const n=Math.ceil(L/(low?12:8));for(let i=0;i<n;i++){const p=k=>({x:a.x+(b.x-a.x)*k/n,z:a.z+(b.z-a.z)*k/n}),u=p(i),v=p(i+1),mid={x:(u.x+v.x)/2,z:(u.z+v.z)/2},at=project(mid);if(at.d>180)continue;
+ const station=start+L*(i+.5)/n,spacing=low?30:24,support=Math.floor((station+L/(2*n))/spacing)>Math.floor((station-L/(2*n))/spacing)&&at.d>=9;
+ out.push({a:u,b:v,length:L/n,s:at.s,lift:6.2,support});
+ }}
+ return out;
+}
 function bridgeParts(width,length){
  if(!Number.isFinite(width)||!Number.isFinite(length)||width<7.8||width>24||length<=0||length>13)return [];
  const out=[{kind:"deck",x:0,y:-.23,w:width,h:.46,l:length+.10}];
@@ -229,5 +246,5 @@ function elevationProfile(values,length,limit=.12){
 }
 function profileAt(p,s){if(!p||!Number.isFinite(s))return null;const f=clamp(s,0,p.length)/p.spacing,i=Math.min(p.heights.length-2,Math.floor(f));return p.heights[i]+(p.heights[i+1]-p.heights[i])*(f-i)}
 function profileGraphic(p){const fmt=v=>v.toFixed(2),range=Math.max(1,p.maximum-p.minimum);return p.heights.map((v,i)=>fmt(4+232*i/(p.samples-1))+','+fmt(55-47*(v-p.minimum)/range)).join(' ')}
-const api={bridgeParts,tunnelRanges,tunnelSections,elevationProfile,profileAt,profileGraphic,STRUCTURES,structureHeight,structureAt,structureEvents,LOOP,loopPose,loopNodes,wrapS,loopGap,loopSeparation,loopTraffic,loopTargets,RAMPS,BRANCH,BRANCHES,NETWORK_END,RETURN,RETURN_A,returnSpec,congestionLevel,mergeQueues,variableMessages,connectedPlans,networkMetrics,prepareNetworkTraffic,branchCenter,branchHeading,branchDistance,branchSpec,shortestPath,networkPlans,networkPlan,auxiliaryAt,rampDrive,smooth,wrapAngle,laneLimit,safeGap,trafficControl,laneChangePlan,trafficPlan,guidedMove};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaRoad=api;
+const api={crossingBridge,bridgeParts,tunnelRanges,tunnelSections,elevationProfile,profileAt,profileGraphic,STRUCTURES,structureHeight,structureAt,structureEvents,LOOP,loopPose,loopNodes,wrapS,loopGap,loopSeparation,loopTraffic,loopTargets,RAMPS,BRANCH,BRANCHES,NETWORK_END,RETURN,RETURN_A,returnSpec,congestionLevel,mergeQueues,variableMessages,connectedPlans,networkMetrics,prepareNetworkTraffic,branchCenter,branchHeading,branchDistance,branchSpec,shortestPath,networkPlans,networkPlan,auxiliaryAt,rampDrive,smooth,wrapAngle,laneLimit,safeGap,trafficControl,laneChangePlan,trafficPlan,guidedMove};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaRoad=api;
 })(typeof window!=="undefined"?window:globalThis);
