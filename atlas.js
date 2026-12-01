@@ -8,6 +8,22 @@ function normalize(elements,center){const out=[],seen=new Set();for(const e of e
 function query(center,radius){if(!Array.isArray(center)||center.length!==2||!center.every(Number.isFinite)||Math.abs(center[0])>90||Math.abs(center[1])>180)throw Error("Centro inválido");radius=Number(radius);if(![1200,3000,5000].includes(radius))throw Error("Raio inválido");const a="(around:"+radius+","+center[0].toFixed(6)+","+center[1].toFixed(6)+")";return "[out:json][timeout:15];(way"+a+'[bridge];way'+a+'[tunnel];way'+a+'[railway~"^(rail|light_rail|subway|tram)$"];way'+a+'[highway~"^(motorway|trunk|primary)$"];nwr'+a+'[railway~"^(station|halt|freight_terminal|yard)$"];nwr'+a+'[aeroway~"^(aerodrome|runway|terminal|hangar)$"];nwr'+a+'[landuse=port];nwr'+a+'[harbour=yes];way'+a+'[man_made=pier];nwr'+a+'[amenity=ferry_terminal];relation'+a+'[route=ferry];nwr'+a+'[waterway=dam];node'+a+'[barrier=toll_booth];nwr'+a+'[amenity~"^(fuel|charging_station|weighbridge|police|hospital)$"];nwr'+a+'[shop~"^(car|car_repair|tyres)$"];nwr'+a+'[building=warehouse];nwr'+a+'[industrial~"^(warehouse|logistics)$"];);out tags center 250;'}
 /* Building volumes use only supported tags; fallback heights are visual estimates. */
 // Shared schematic logistics facade. Local +Z is outward from the loading face.
+// Compact illustrative logistics exhibits; not surveyed equipment or navigable terminal layouts.
+function terminalParts(kind,low=false){
+ const p=[],add=(kind,x,y,z,w,h,l,color)=>p.push({kind,x,y,z,w,h,l,color});
+ if(!["port","railcargo","station","ferry"].includes(kind))return p;
+ add("base",0,.06,0,20,.12,14,"#858d8c");
+ if(kind==="port"||kind==="railcargo"){
+ const colors=["#a85d45","#426b7d","#b4a068"];
+ for(let i=0;i<(low?2:3);i++){const x=-6+i*5.5;add("container",x,1.42,-3,2.45,2.6,6.05,colors[i]);if(!low){for(let j=1;j<=5;j++)add("container rib",x+1.24,1.42,-5.8+j*.92,.035,2.36,.06,"#8f9290");add("container",x,4.02,-3,2.45,2.6,6.05,colors[(i+1)%3])}}
+ if(kind==="port"){for(const x of [-6,6])for(const z of [1.2,5.5])add("gantry leg",x,4.1,z,.42,8,.42,"#bd9144");for(const z of [1.2,5.5])add("gantry beam",0,8.2,z,12.8,.55,.48,"#bd9144");add("gantry trolley",0,7.65,3.35,1.4,.7,4.8,"#535b5d");add("spreader",0,6.4,3.35,2.4,.18,3.4,"#535b5d")}
+ else{add("rail bed",0,.20,3.5,18,.16,3.2,"#77756f");for(const z of [2.78,4.22])add("rail",0,.34,z,18,.12,.10,"#414b51");for(let x=-8;x<=8;x+=low?2:1)add("sleeper",x,.29,3.5,.22,.12,2.15,"#65574a");add("freight wagon",0,1.55,3.5,11,1.9,2.7,"#667a7e")}
+ }else{
+ add("platform",0,.42,-2,18,.6,3.4,"#b8b9ad");for(const x of [-7,0,7])add("column",x,2.15,-2,.2,3.0,.2,"#62747b");add("shelter",0,3.75,-2,18,.25,3.8,"#55717d");for(const x of [-5,5])add("bench",x,.95,-2.3,2.4,.18,.45,"#81715b");
+ if(kind==="ferry")add("boarding reference",0,.28,3,5,.25,5,"#a7aca9");else{for(const z of [3.3,4.74])add("rail",0,.20,z,18,.12,.10,"#424d51");for(let x=-8;x<=8;x+=low?2:1)add("sleeper",x,.14,4.02,.22,.12,2.15,"#65574a")}
+ }
+ return p
+}
 function warehouseParts(w,d,h,low=false,body=true){
  if(![w,d,h].every(Number.isFinite)||w<6||w>80||d<4||d>80||h<3.5||h>30)return [];
  const a=[],part=(kind,x,y,z,W,H,D,color)=>a.push({kind,x,y,z,w:W,h:H,l:D,color});
@@ -46,5 +62,5 @@ function mount(opts){const $=id=>document.getElementById(id),list=$("atlasResult
  book.addEventListener("close",()=>{requestId++;controller?.abort()});
  return {open(){if(!book.open)book.showModal();$("atlasMission").textContent=opts.description();if(region.value==="player"&&!opts.location())region.value="DF";$("atlasCoordinates").hidden=region.value!=="custom";initMap();load()},snapshot(){return {count:items.length,filtered:filtered().length,region:region.value,selected}}}
 }
-const api={warehouseParts,types,classify,normalize,query,geojson,corridorRecords,buildingVolume,urbanPlace,terminalMode,terminalRecords,mount};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaAtlas=api;
+const api={terminalParts,warehouseParts,types,classify,normalize,query,geojson,corridorRecords,buildingVolume,urbanPlace,terminalMode,terminalRecords,mount};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaAtlas=api;
 })(typeof window!=="undefined"?window:globalThis);
