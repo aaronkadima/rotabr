@@ -185,8 +185,7 @@ function makeCar(v,color,ai=false,spawn=null){const tractor=!ai&&articulated&&v=
   let pivot=new (B().TransformNode)("suspension",scene);pivot.parent=root;let x=side*v.w*.39;pivot.position=V(x,r-ride,z);
   let spin=new (B().TransformNode)("wheel spin",scene);spin.parent=pivot;
   let width=moto?.14:Math.min(.32,v.w*.15);const cylinder=(n,d,w,m)=>{let o=B().MeshBuilder.CreateCylinder(n,{diameter:d,height:w,tessellation:low?16:32},scene);o.parent=spin;o.rotation.z=Math.PI/2;o.material=m;shadow.addShadowCaster(o);return o};
-  const tireMesh=model.babylon(B(),scene,model.tire(r,width,low),"profiled tire",spin,rubber);rubber.backFaceCulling=false;shadow.addShadowCaster(tireMesh);cylinder("rim",r*1.40,width+.008,alloy);cylinder("hub",r*.55,width+.02,trim);
-  const spokes=low?3:truck?8:moto?6:5;for(let j=0;j<spokes;j++){let angle=j*Math.PI*2/spokes;let spoke=box("rim spoke",width+.025,r*.11,r*.62,V(0,Math.sin(angle)*r*.33,Math.cos(angle)*r*.33),trim,spin);spoke.rotation.x=-angle;}
+  const tireMesh=model.babylon(B(),scene,model.tire(r,width,low),"profiled tire",spin,rubber);rubber.backFaceCulling=false;shadow.addShadowCaster(tireMesh);if(low){cylinder("rim",r*1.40,width+.008,alloy);cylinder("hub",r*.55,width+.02,trim);for(let j=0;j<3;j++){const a=j*Math.PI*2/3;const spoke=box("rim spoke",width+.025,r*.11,r*.62,V(0,Math.sin(a)*r*.33,Math.cos(a)*r*.33),trim,spin);spoke.rotation.x=-a;}}else{const band=model.babylon(B(),scene,model.rimBand(r,width),"open rim",spin,alloy);shadow.addShadowCaster(band);cylinder("hub",r*.48,width+.02,alloy);for(const d of model.rimSpokes(r,width,key)){const spoke=box("alloy spoke",d.w,d.h,d.l,V(0,d.y,d.z),alloy,spin);spoke.rotation.x=d.angle;}}
   wheels.push({pivot,spin,x,z,front:z>0,rest:r-ride,compression:0});
  }
  if(spawn){root.position.copyFrom(spawn.p);root.position.y+=ride;root.rotationQuaternion.copyFrom(B().Quaternion.FromEulerAngles(0,spawn.yaw,0))}
