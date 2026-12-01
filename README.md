@@ -398,3 +398,8 @@ Complemento DEV 0.92: a faixa rodoviária geográfica usa três estados visuais 
 Fase angular das rodas acumulada com deslocamento assinado por tempo de simulação, compartilhada com o renderizador geográfico, evitando saltos de fase por mudanças na coordenada da rota. O mapa usa ângulo real de direção e sinal efetivo de frenagem, inclusive assistida; setas geográficas seguem o relógio de simulação e a direção selecionada. Quatro pequenas lentes por veículo geográfico, sem texturas externas. Controle, aderência e colisores preservados. Testes unitários adicionados; sincronização visual, FPS e validação no navegador ainda pendentes. PROD preservada.
 
 Complemento DEV 0.93: transferência do movimento vertical, inclinação longitudinal e lateral da carroceria e curso visual individual das rodas ao renderizador geográfico; pivô da carroceria na altura do chassi, separado das rodas. Inclui a orientação transitória do tráfego durante mudanças de faixa. Limites visuais evitam valores inválidos; nenhuma intervenção na solução física. Testes unitários acrescentados, validação em navegador pendente.
+
+
+## DEV 0.94 — áudio espacial procedural
+
+Motor dependente de rotação ou velocidade (elétrico), ruído de pneus, vento e chuva com atenuação no cockpit. Até três veículos próximos com ganho por distância e panorama estéreo relativo à orientação do jogador, alcance simulado de 100 m, fallback mono. Web Audio iniciado por interação; silenciamento em pausa, diálogos, página oculta, parada e exploração de mapa. Alertas existentes preservados. Sons sintéticos, não gravações, sem HRTF, sem alteração física. Testes unitários de mixagem, panorama e silenciamento; avaliação auditiva e publicação pendentes.
