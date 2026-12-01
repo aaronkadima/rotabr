@@ -36,8 +36,9 @@ function waterHighlights(points,kind,width=0,low=false){
  return out
 }
 function highlightFrame(t,wind,day,cloud,phase){
- const a=waterVisual(t,wind,day,cloud),s=Math.sin(a.phase+phase);return {scale:.74+.22*s,opacity:.15+.20*clamp(day,0,1)+.10*(s+1)/2,offset:.035+a.amplitude*(s+1)/2}
+ const a=waterVisual(t,wind,day,cloud),s=Math.sin(a.phase+phase),r=Math.sin(t*.73+phase*1.91),sun=clamp(day,0,1)*(1-.55*clamp(cloud,0,1));return {scale:.76+.16*s+.06*r,opacity:.08+.26*sun+.09*(s+1)/2+.035*(r+1)/2,offset:.025+a.amplitude*(s+1)/2}
 }
 function waterVisual(t,wind=0,daylight=1,cloud=0){const strength=clamp(wind/45,0,1),day=clamp(daylight,0,1),c=clamp(cloud,0,1);return {r:.10+day*.14,g:.22+day*.21,b:.27+day*.24,roughness:.16+.35*strength+.10*c,phase:t*(.4+strength*.9),amplitude:.02+.05*strength}}
-const api={waterHighlights,highlightFrame,A,B,STOP,EXIT,parts,create,onLand,waterKind,waterWidth,waterTriangles,waterVisual};if(typeof module!=="undefined"&&module.exports)module.exports=api;else{root.RotaMarine=api;Object.assign(root.RotaLife.parts,parts)}
+function portalBlend(s,start,end){if(![s,start,end].every(Number.isFinite)||end<=start||s<=start||s>=end)return 0;const x=clamp(Math.min(s-start,end-s)/Math.min(12,(end-start)/2),0,1);return x*x*(3-2*x)}
+const api={portalBlend,waterHighlights,highlightFrame,A,B,STOP,EXIT,parts,create,onLand,waterKind,waterWidth,waterTriangles,waterVisual};if(typeof module!=="undefined"&&module.exports)module.exports=api;else{root.RotaMarine=api;Object.assign(root.RotaLife.parts,parts)}
 })(typeof window!=="undefined"?window:globalThis);
