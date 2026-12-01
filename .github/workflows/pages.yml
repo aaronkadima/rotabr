@@ -13,6 +13,8 @@ concurrency:
 jobs:
   validate-and-build:
     runs-on: ubuntu-24.04
+    outputs:
+      dev_revision: ${{ steps.build_stamp.outputs.dev_revision }}
     steps:
       - name: Checkout production
         uses: actions/checkout@v4
@@ -22,7 +24,7 @@ jobs:
       - name: Checkout development
         uses: actions/checkout@v4
         with:
-          ref: 77230c80cbf16fa24b91071c098ab4927db60033
+          ref: b2c2af19a2ae1fe2c8a181c18ea43c409ba0edf3
           path: development
       - uses: actions/setup-node@v4
         with:
@@ -123,6 +125,7 @@ jobs:
           node development/dynamics.test.cjs
           node development/rules.test.cjs
       - name: Stamp exact build and version local browser assets
+        id: build_stamp
         run: |
           for pair in "production:site" "development:site/dev"; do
             src="${pair%%:*}"
@@ -131,6 +134,7 @@ jobs:
             node -e 'const fs=require("fs");const [dir,rev,run]=process.argv.slice(1);const p=dir+"/index.html";let h=fs.readFileSync(p,"utf8");h=h.replace(/(src|href)="(\.\/[^"?]+\.(?:js|css))"/g,(_,attr,url)=>attr+"=\""+url+"?build="+rev+"\"");h=h.replace("</head>","<meta name=\"rotabr-build\" content=\""+rev+"\"></head>");fs.writeFileSync(p,h);fs.writeFileSync(dir+"/build.json",JSON.stringify({revision:rev,run,version:(fs.readFileSync(dir+"/game.js","utf8").match(/ROTA BR ([0-9.]+)/)||[])[1]||"unknown"}));' "$dst" "$rev" "${{ github.run_id }}"
           done
           cat site/dev/build.json
+          echo "dev_revision=$(jq -r .revision site/dev/build.json)" >> "$GITHUB_OUTPUT"
       - uses: actions/configure-pages@v5
       - name: Install browser smoke test dependencies
         run: |
@@ -190,9 +194,10 @@ jobs:
       - name: Verify public DEV release metadata
         run: |
           for attempt in $(seq 1 12); do
-            if curl -fsSL --max-time 12 -H 'Cache-Control: no-cache' "https://aaronkadima.github.io/rotabr/dev/build.json?run=${{ github.run_id }}&attempt=$attempt" | jq -e --arg run '${{ github.run_id }}' '.run == $run' >/dev/null; then
+            if curl -fsSL --max-time 12 -H 'Cache-Control: no-cache' "https://aaronkadima.github.io/rotabr/dev/build.json?run=${{ github.run_id }}&attempt=$attempt" | jq -e --arg run '${{ github.run_id }}' --arg revision '${{ needs.validate-and-build.outputs.dev_revision }}' '.run == $run and .revision == $revision' >/dev/null; then
               echo 'Public DEV revision confirmed'; exit 0
             fi
             sleep 5
           done
-          echo '::warning::Public DEV metadata not yet visible; deployment completed but CDN propagation is unconfirmed.'
+          echo '::error::Public DEV revision not confirmed. Do not advance the next version.'
+          exit 1
