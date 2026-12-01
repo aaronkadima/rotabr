@@ -408,3 +408,7 @@ Motor dependente de rotação ou velocidade (elétrico), ruído de pneus, vento 
 ## Revisão corretiva DEV 0.94 — lote 1: audibilidade e volume
 
 Volume ajustável 0–100% nas configurações, persistido localmente, ganho do motor aumentado de 0,035 para 0,09 e atenuação no cockpit reduzida de 45% para 20%. Ruídos de pneus, vento, chuva e alertas reforçados dentro de limites de ganho; volume zero silencia também os novos alertas. Som permanece opt-in. Valores artísticos, não calibração em dB SPL. Teste auditivo em dispositivo real ainda necessário. Os demais recursos (túnel geográfico, armazéns, água, iluminação e continuidade) exigem lotes corretivos próprios; não confundir implantação de módulos com integração visual completa.
+
+### DEV 0.94 — revisão corretiva: túnel local
+
+Rotas OSM no simulador 3D local recebem revestimento, teto, passeios e luminárias ao longo de trechos de túnel rodoviário comprovadamente alinhados ao eixo simulado (até 1.500 m por intervalo, seção estimada a partir de tags). Exclui vias ferroviárias, passagens de edifício, bueiros e vias paralelas não alinhadas. Luz interna dedicada reutilizada por cena, redução da incidência solar no interior e faróis automáticos/limite visual da câmera também em túneis mapeados. Não é levantamento estrutural, não altera topografia ou colisores. Túnel geográfico MapLibre/Three, cobertura de túneis longos e validação visual continuam pendentes; depende dos dados OSM carregados. Testes de alinhamento e segmentação acrescentados.

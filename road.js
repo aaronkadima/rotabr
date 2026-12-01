@@ -182,6 +182,15 @@ function rampDrive(state,next,control,vehicle,reconnect=false){
 const STRUCTURES={bridge:{start:490,deckStart:600,deckEnd:680,end:790,height:6.4},tunnel:{start:900,end:1040,clearance:5.5,halfWidth:11.5,limit:60}};
 function structureHeight(s){const b=STRUCTURES.bridge,t=clamp(Math.min((s-b.start)/(b.deckStart-b.start),(b.end-s)/(b.end-b.deckEnd)),0,1);return b.height*t*t*(3-2*t)}
 function structureAt(s){const b=STRUCTURES.bridge,t=STRUCTURES.tunnel;return s>=t.start&&s<=t.end?'tunnel':s>=b.start&&s<=b.end?'bridge':null}
+/* Match tagged tunnel geometry to the simulated route, not merely a nearby road. */
+function tunnelRanges(points,project,tangent){
+ const ranges=[];for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz);if(!Number.isFinite(d)||d<.5)continue;const pa=project(a),pb=project(b),pm=project({x:(a.x+b.x)/2,z:(a.z+b.z)/2}),t=tangent(pm.s);if(![pa.s,pb.s,pm.s,pa.d,pb.d,pm.d,t.x,t.z].every(Number.isFinite)||Math.max(pa.d,pb.d,pm.d)>5||Math.abs(dx*t.x+dz*t.z)/d<.85||Math.abs(pa.s-pb.s)<d*.65)continue;const start=Math.min(pa.s,pb.s),end=Math.max(pa.s,pb.s);ranges.push({start,end})}
+ ranges.sort((a,b)=>a.start-b.start);const merged=[];for(const r of ranges){const last=merged.at(-1);if(last&&r.start<=last.end+.5)last.end=Math.max(last.end,r.end);else merged.push({...r})}return merged.filter(r=>r.end-r.start>=8&&r.end-r.start<=1500)
+}
+function tunnelSections(start,end,low=false){
+ if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start||end-start>1500)return [];
+ const n=Math.ceil((end-start)/(low?12:8));return Array.from({length:n},(_,i)=>({start:start+(end-start)*i/n,end:start+(end-start)*(i+1)/n,lamp:i%(low?2:2)===0}))
+}
 function structureEvents(){const t=STRUCTURES.tunnel;return [1,-1].flatMap(dir=>[{id:'tunnel-entry-'+dir,kind:'speed',s:dir===1?t.start-35:t.end+35,value:t.limit,dir,enforce:true,source:'Túnel didático'},{id:'tunnel-exit-'+dir,kind:'speed',s:dir===1?t.end:t.start,value:80,dir,enforce:true,source:'Rodovia didática'}])}
 const LOOP={straight:450,radius:65,length:900+130*Math.PI};
 function wrapS(s,length){if(s>=0&&s<length)return s;const r=s%length;return r<0?r+length:r===0?0:r}
@@ -213,5 +222,5 @@ function elevationProfile(values,length,limit=.12){
 }
 function profileAt(p,s){if(!p||!Number.isFinite(s))return null;const f=clamp(s,0,p.length)/p.spacing,i=Math.min(p.heights.length-2,Math.floor(f));return p.heights[i]+(p.heights[i+1]-p.heights[i])*(f-i)}
 function profileGraphic(p){const fmt=v=>v.toFixed(2),range=Math.max(1,p.maximum-p.minimum);return p.heights.map((v,i)=>fmt(4+232*i/(p.samples-1))+','+fmt(55-47*(v-p.minimum)/range)).join(' ')}
-const api={elevationProfile,profileAt,profileGraphic,STRUCTURES,structureHeight,structureAt,structureEvents,LOOP,loopPose,loopNodes,wrapS,loopGap,loopSeparation,loopTraffic,loopTargets,RAMPS,BRANCH,BRANCHES,NETWORK_END,RETURN,RETURN_A,returnSpec,congestionLevel,mergeQueues,variableMessages,connectedPlans,networkMetrics,prepareNetworkTraffic,branchCenter,branchHeading,branchDistance,branchSpec,shortestPath,networkPlans,networkPlan,auxiliaryAt,rampDrive,smooth,wrapAngle,laneLimit,safeGap,trafficControl,laneChangePlan,trafficPlan,guidedMove};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaRoad=api;
+const api={tunnelRanges,tunnelSections,elevationProfile,profileAt,profileGraphic,STRUCTURES,structureHeight,structureAt,structureEvents,LOOP,loopPose,loopNodes,wrapS,loopGap,loopSeparation,loopTraffic,loopTargets,RAMPS,BRANCH,BRANCHES,NETWORK_END,RETURN,RETURN_A,returnSpec,congestionLevel,mergeQueues,variableMessages,connectedPlans,networkMetrics,prepareNetworkTraffic,branchCenter,branchHeading,branchDistance,branchSpec,shortestPath,networkPlans,networkPlan,auxiliaryAt,rampDrive,smooth,wrapAngle,laneLimit,safeGap,trafficControl,laneChangePlan,trafficPlan,guidedMove};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaRoad=api;
 })(typeof window!=="undefined"?window:globalThis);
