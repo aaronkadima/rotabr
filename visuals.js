@@ -35,5 +35,15 @@ function atmosphere(daylight,altitude,cloudiness){
  for(let i=0;i<3;i++)sky[i]=clamp(mix(sky[i],overcast[i],cloudMix)+[.22,.075,-.045][i]*twilight,0,1);
  return {sky,sun:[1,1-.22*twilight,1-.43*twilight],sunIntensity:.06+day*(1.84-cloud*.9),ambientIntensity:.22+day*.58,twilight};
 }
-const api={pixels,normalMap,canvas,babylon,treeParts,BIOMES,biomePreset,regionalTree,atmosphere};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaVisuals=api;
+/* Artistic PBR parameters, not measured surface properties. */
+function paintFinish(key){
+ const profiles={hatch:[.46,.24,.85,.17],van:[.32,.36,.65,.25],pickup:[.42,.31,.72,.22],moto:[.55,.22,.9,.15],truck:[.28,.4,.55,.3]};
+ const [metalness,roughness,clearcoat,clearcoatRoughness]=Object.hasOwn(profiles,key)?profiles[key]:profiles.hatch;
+ return {metalness,roughness,clearcoat,clearcoatRoughness};
+}
+function roadFinish(wetness){
+ const wet=clamp(Number.isFinite(wetness)?wetness:0,0,1);
+ return {roughness:.92-.62*wet,albedo:1-.24*wet,normalLevel:.65-.22*wet};
+}
+const api={pixels,normalMap,canvas,babylon,treeParts,BIOMES,biomePreset,regionalTree,atmosphere,paintFinish,roadFinish};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaVisuals=api;
 })(typeof window!=="undefined"?window:globalThis);
