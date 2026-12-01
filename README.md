@@ -370,3 +370,8 @@ Quatro módulos especializados: condução defensiva, motocicleta, passageiros e
 ## DEV 0.89 — economia regional dinâmica
 
 Oito corredores com índices fictícios diários (ciclo UTC) de demanda, energia e logística. Demanda modifica recompensa-base e bônus de ofertas diárias; energia modifica tarifa do posto virtual. Índices da operação fixados ao iniciar a missão. Painel regional no extrato e prévia de remuneração na garagem. Circuitos didáticos e rotas não classificadas preservam índice neutro; indicador logístico ainda informativo, sem alteração nas tarifas de armazenagem/multimodal. Não usa preços, demanda ou indicadores econômicos reais. PROD preservada.
+
+
+## DEV 0.90 — direção artística (primeira etapa, em validação)
+
+Texturas procedurais determinísticas com granulação de asfalto em múltiplas escalas, variações do concreto e seis paletas artísticas de solo/vegetação aplicadas às margens do cenário local. Acabamento do painel digital e ação principal da garagem refinados sem alterar dimensões, comandos, indicadores de segurança ou física. Mantém resolução das texturas e quantidade de objetos existentes. Não é reprodução fotográfica, não representa a cor medida de cada bioma e não inclui novos modelos de veículos. Testes de diferenciação cromática adicionados; validação no navegador ainda pendente. Desenvolvimento isolado até a confirmação da DEV 0.89; PROD preservada.
