@@ -7,6 +7,19 @@ function clean(v){return typeof v==="string"?v.slice(0,240):""}
 function normalize(elements,center){const out=[],seen=new Set();for(const e of elements||[]){const t=e.tags||{},kind=classify(t),lat=e.lat??e.center?.lat,lon=e.lon??e.center?.lon,id=e.type+":"+e.id;if(!kind||!["node","way","relation"].includes(e.type)||!Number.isSafeInteger(e.id)||e.id<=0||!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180||seen.has(id))continue;seen.add(id);out.push({id,kind,name:clean(t.name)||clean(t.ref)||types[kind]+" sem nome",lat,lon,ref:clean(t.ref),operator:clean(t.operator),iata:clean(t.iata),icao:clean(t.icao),startDate:clean(t.start_date),material:clean(t.material||t["bridge:material"]),structure:clean(t["bridge:structure"]),lanes:clean(t.lanes),length:clean(t.length),source:"OpenStreetMap",url:"https://www.openstreetmap.org/"+e.type+"/"+e.id,distance:root.RotaCustom?root.RotaCustom.meters(center,[lat,lon]):Math.hypot((lat-center[0])*111132,(lon-center[1])*111320*Math.cos(center[0]*Math.PI/180))})}return out.sort((a,b)=>a.distance-b.distance)}
 function query(center,radius){if(!Array.isArray(center)||center.length!==2||!center.every(Number.isFinite)||Math.abs(center[0])>90||Math.abs(center[1])>180)throw Error("Centro inválido");radius=Number(radius);if(![1200,3000,5000].includes(radius))throw Error("Raio inválido");const a="(around:"+radius+","+center[0].toFixed(6)+","+center[1].toFixed(6)+")";return "[out:json][timeout:15];(way"+a+'[bridge];way'+a+'[tunnel];way'+a+'[railway~"^(rail|light_rail|subway|tram)$"];way'+a+'[highway~"^(motorway|trunk|primary)$"];nwr'+a+'[railway~"^(station|halt|freight_terminal|yard)$"];nwr'+a+'[aeroway~"^(aerodrome|runway|terminal|hangar)$"];nwr'+a+'[landuse=port];nwr'+a+'[harbour=yes];way'+a+'[man_made=pier];nwr'+a+'[amenity=ferry_terminal];relation'+a+'[route=ferry];nwr'+a+'[waterway=dam];node'+a+'[barrier=toll_booth];nwr'+a+'[amenity~"^(fuel|charging_station|weighbridge|police|hospital)$"];nwr'+a+'[shop~"^(car|car_repair|tyres)$"];nwr'+a+'[building=warehouse];nwr'+a+'[industrial~"^(warehouse|logistics)$"];);out tags center 250;'}
 /* Building volumes use only supported tags; fallback heights are visual estimates. */
+// Shared schematic logistics facade. Local +Z is outward from the loading face.
+function warehouseParts(w,d,h,low=false,body=true){
+ if(![w,d,h].every(Number.isFinite)||w<6||w>80||d<4||d>80||h<3.5||h>30)return [];
+ const a=[],part=(kind,x,y,z,W,H,D,color)=>a.push({kind,x,y,z,w:W,h:H,l:D,color});
+ if(body){part("body",0,h/2,-d/2,w,h,d,"#a5aaac");part("roof",0,h+.12,-d/2,w+.2,.24,d+.2,"#535e63");part("apron",0,.035,3,w,.07,6,"#858b8c")}
+ const count=Math.min(low?3:6,Math.max(1,Math.floor(w/4.4))),spacing=w/(count+1),doorW=Math.min(3.15,spacing*.74),doorH=Math.min(3.2,h-.6);
+ part("fascia",0,h-.30,.075,w,.36,.15,"#526a77");
+ for(let i=0;i<count;i++){const x=(i-(count-1)/2)*spacing;part("dock",x,doorH/2,.10,doorW,doorH,.20,"#37454e");part("hood",x,doorH+.12,.43,doorW+.3,.18,.80,"#647d89");
+ if(!low)for(let j=1;j<=4;j++)part("door rib",x,doorH*j/5,.215,doorW,.035,.025,"#74828a");
+ if(body)for(const side of [-1,1])part("bollard",x+side*(doorW/2+.25),.45,.95,.12,.9,.12,"#dfb64a");
+ }
+ return a
+}
 function buildingVolume(t={}){
  const number=v=>typeof v==='string'&&/^\s*\d+(?:\.\d+)?\s*(?:m)?\s*$/.test(v)?parseFloat(v):typeof v==='number'&&Number.isFinite(v)?v:NaN,clamp=(n,a,b)=>Math.max(a,Math.min(b,n)),type=String(t.building||'yes'),levels=number(t['building:levels']),h=number(t.height),min=number(t.min_height);
  const kind=/^(industrial|warehouse|hangar|factory)$/.test(type)?'industrial':/^(commercial|retail|office|supermarket)$/.test(type)?'commercial':/^(apartments|residential|house|detached|terrace|semidetached_house)$/.test(type)?'residential':/^(school|hospital|university|public|civic)$/.test(type)?'institutional':'other';
@@ -33,5 +46,5 @@ function mount(opts){const $=id=>document.getElementById(id),list=$("atlasResult
  book.addEventListener("close",()=>{requestId++;controller?.abort()});
  return {open(){if(!book.open)book.showModal();$("atlasMission").textContent=opts.description();if(region.value==="player"&&!opts.location())region.value="DF";$("atlasCoordinates").hidden=region.value!=="custom";initMap();load()},snapshot(){return {count:items.length,filtered:filtered().length,region:region.value,selected}}}
 }
-const api={types,classify,normalize,query,geojson,corridorRecords,buildingVolume,urbanPlace,terminalMode,terminalRecords,mount};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaAtlas=api;
+const api={warehouseParts,types,classify,normalize,query,geojson,corridorRecords,buildingVolume,urbanPlace,terminalMode,terminalRecords,mount};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaAtlas=api;
 })(typeof window!=="undefined"?window:globalThis);
