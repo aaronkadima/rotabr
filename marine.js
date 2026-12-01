@@ -24,6 +24,20 @@ function onLand(s){return s<=A||s>=B}
 function waterKind(t={}){if(t.natural==='water'||t.waterway==='riverbank'||t.landuse==='reservoir')return 'area';if(['river','stream','canal'].includes(t.waterway))return 'line';if(t.natural==='coastline')return 'coast';return null}
 function waterWidth(t={}){const w=typeof t.width==='string'&&/^\s*\d+(?:\.\d+)?\s*m?\s*$/.test(t.width)?parseFloat(t.width):NaN;return {width:clamp(w>0?w:t.waterway==='river'?15:t.waterway==='canal'?8:2,1,100),source:w>0?'OSM':'estimada'}}
 function waterTriangles(points){if(!Array.isArray(points)||points.length<3||points.length>180||points.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.z)))return [];const cross=(a,b,c)=>(b.x-a.x)*(c.z-a.z)-(b.z-a.z)*(c.x-a.x);let area=0;for(let i=0;i<points.length;i++){const a=points[i],b=points[(i+1)%points.length];area+=a.x*b.z-b.x*a.z}if(Math.abs(area)<1e-6)return [];const ids=points.map((_,i)=>i);if(area<0)ids.reverse();let tri=[];while(ids.length>3){let found=false;for(let i=0;i<ids.length;i++){const a=ids[(i+ids.length-1)%ids.length],b=ids[i],c=ids[(i+1)%ids.length];if(cross(points[a],points[b],points[c])<=1e-8)continue;if(ids.some(j=>j!==a&&j!==b&&j!==c&&cross(points[a],points[b],points[j])>=-1e-8&&cross(points[b],points[c],points[j])>=-1e-8&&cross(points[c],points[a],points[j])>=-1e-8))continue;tri.push(a,c,b);ids.splice(i,1);found=true;break}if(!found)return []}tri.push(ids[0],ids[2],ids[1]);return tri}
+// Bounded decorative highlights wholly inside the estimated water surface.
+function waterHighlights(points,kind,width=0,low=false){
+ if(!Array.isArray(points)||points.length<2||points.length>180||points.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.z)))return [];
+ const max=low?8:16,out=[],push=(x,z,yaw,length)=>{if(out.length<max)out.push({x,z,yaw,length,phase:out.length*1.73})};
+ if(kind==="line"){if(!Number.isFinite(width)||width<3)return out;for(let i=1;i<points.length&&out.length<max;i++){const a=points[i-1],b=points[i],dx=b.x-a.x,dz=b.z-a.z,L=Math.hypot(dx,dz);if(L<6)continue;const n=Math.min(4,Math.floor(L/6));for(let k=0;k<n;k++){const t=(k+.5)/n;push(a.x+dx*t,a.z+dz*t,Math.atan2(dx,dz),Math.min(7,L/n*.7,width*.7))}}return out}
+ if(kind!=="area"||points.length<3||!waterTriangles(points).length)return [];
+ const xs=points.map(p=>p.x),zs=points.map(p=>p.z),x0=Math.min(...xs),x1=Math.max(...xs),z0=Math.min(...zs),z1=Math.max(...zs),size=Math.min(x1-x0,z1-z0);
+ if(size<5)return out;const n=low?4:6,L=Math.min(7,size/8),inside=(x,z)=>{let hit=false;for(let i=0,j=points.length-1;i<points.length;j=i++){const a=points[i],b=points[j];if((a.z>z)!==(b.z>z)&&x<(b.x-a.x)*(z-a.z)/(b.z-a.z)+a.x)hit=!hit}return hit};
+ for(let j=0;j<n&&out.length<max;j++)for(let i=0;i<n&&out.length<max;i++){const x=x0+(i+.5)*(x1-x0)/n,z=z0+(j+.5)*(z1-z0)/n;if([-.5,0,.5].every(k=>inside(x+k*L,z-.2)&&inside(x+k*L,z+.2)))push(x,z,Math.PI/2,L)}
+ return out
+}
+function highlightFrame(t,wind,day,cloud,phase){
+ const a=waterVisual(t,wind,day,cloud),s=Math.sin(a.phase+phase);return {scale:.74+.22*s,opacity:.15+.20*clamp(day,0,1)+.10*(s+1)/2,offset:.035+a.amplitude*(s+1)/2}
+}
 function waterVisual(t,wind=0,daylight=1,cloud=0){const strength=clamp(wind/45,0,1),day=clamp(daylight,0,1),c=clamp(cloud,0,1);return {r:.10+day*.14,g:.22+day*.21,b:.27+day*.24,roughness:.16+.35*strength+.10*c,phase:t*(.4+strength*.9),amplitude:.02+.05*strength}}
-const api={A,B,STOP,EXIT,parts,create,onLand,waterKind,waterWidth,waterTriangles,waterVisual};if(typeof module!=="undefined"&&module.exports)module.exports=api;else{root.RotaMarine=api;Object.assign(root.RotaLife.parts,parts)}
+const api={waterHighlights,highlightFrame,A,B,STOP,EXIT,parts,create,onLand,waterKind,waterWidth,waterTriangles,waterVisual};if(typeof module!=="undefined"&&module.exports)module.exports=api;else{root.RotaMarine=api;Object.assign(root.RotaLife.parts,parts)}
 })(typeof window!=="undefined"?window:globalThis);
