@@ -362,3 +362,7 @@ Inventário OSM de armazéns e áreas logísticas, volumes esquemáticos e refer
 ## DEV 0.87 — logística multimodal
 
 Despacho terceirizado de carga entre armazéns virtuais, planos rodovia–ferrovia–rodovia e rodovia–navegação–rodovia, cinco etapas com transbordos e acompanhamento temporal, custos por etapa, débito antecipado e movimentação de estoque sem duplicidade. Operação persistente com conclusão na reabertura do jogo. Uma transferência ativa por vez; bloqueio de outras movimentações de estoque enquanto ativa. Não representa itinerários, horários ou tarifas reais, nem condução direta dos modais dentro da cadeia. PROD preservada.
+
+## DEV 0.88 — formação profissional
+
+Quatro módulos especializados: condução defensiva, motocicleta, passageiros e cargas. Desbloqueio por XP, provas teóricas, prática em circuito compatível com mínimo de 100 m, sem infrações e proteção nas duas interações. Certificados persistentes e opcionais; exame geral e exploração livre preservados. Não equivale a CNH, habilitação legal ou treinamento profissional acreditado. PROD preservada.
