@@ -22,6 +22,7 @@ jobs:
       dev_infra_sha: ${{ steps.build_stamp.outputs.dev_infra_sha }}
       dev_road_sha: ${{ steps.build_stamp.outputs.dev_road_sha }}
       dev_geo_sha: ${{ steps.build_stamp.outputs.dev_geo_sha }}
+      dev_atlas_sha: ${{ steps.build_stamp.outputs.dev_atlas_sha }}
     steps:
       - name: Checkout production
         uses: actions/checkout@v4
@@ -31,7 +32,7 @@ jobs:
       - name: Checkout development
         uses: actions/checkout@v4
         with:
-          ref: 242f188f980722a7b0bff34691486985f9fee69d
+          ref: 6c020f1de3abd1f4837fe07d836c9b009a6badd4
           path: development
       - uses: actions/setup-node@v4
         with:
@@ -151,6 +152,7 @@ jobs:
           echo "dev_infra_sha=$(sha256sum site/dev/infra.js | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
           echo "dev_road_sha=$(sha256sum site/dev/road.js | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
           echo "dev_geo_sha=$(sha256sum site/dev/geomap.js | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "dev_atlas_sha=$(sha256sum site/dev/atlas.js | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/configure-pages@v5
       - name: Install browser smoke test dependencies
         run: |
@@ -221,8 +223,9 @@ jobs:
               [ "$(public_sha audio.js "build=$revision")" = '${{ needs.validate-and-build.outputs.dev_audio_sha }}' ] && \
               [ "$(public_sha infra.js "build=$revision")" = '${{ needs.validate-and-build.outputs.dev_infra_sha }}' ] && \
               [ "$(public_sha road.js "build=$revision")" = '${{ needs.validate-and-build.outputs.dev_road_sha }}' ] && \
-              [ "$(public_sha geomap.js "build=$revision")" = '${{ needs.validate-and-build.outputs.dev_geo_sha }}' ]; then
-              echo "Public DEV $version revision $revision and HTML/game/audio contents confirmed; infra/road/geomap contents confirmed"; exit 0
+              [ "$(public_sha geomap.js "build=$revision")" = '${{ needs.validate-and-build.outputs.dev_geo_sha }}' ] && \
+              [ "$(public_sha atlas.js "build=$revision")" = '${{ needs.validate-and-build.outputs.dev_atlas_sha }}' ]; then
+              echo "Public DEV $version revision $revision and HTML/game/audio contents confirmed; infra/road/geomap/atlas contents confirmed"; exit 0
             fi
             sleep 5
           done
