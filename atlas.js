@@ -14,10 +14,21 @@ function terminalParts(kind,low=false){
  if(!["port","railcargo","station","ferry"].includes(kind))return p;
  add("base",0,.06,0,20,.12,14,"#858d8c");
  if(kind==="port"||kind==="railcargo"){
+  for(const z of [-6.65,6.65])add("yard edge",0,.126,z,19,.012,.10,"#e3c17b");
+  for(const x of [-8.8,8.8])add("yard edge",x,.126,0,.10,.012,12.5,"#e3c17b");
+ }
+ if(kind==="port"||kind==="railcargo"){
  const colors=["#a85d45","#426b7d","#b4a068"];
- for(let i=0;i<(low?2:3);i++){const x=-6+i*5.5;add("container",x,1.42,-3,2.45,2.6,6.05,colors[i]);if(!low){for(let j=1;j<=5;j++)add("container rib",x+1.24,1.42,-5.8+j*.92,.035,2.36,.06,"#8f9290");add("container",x,4.02,-3,2.45,2.6,6.05,colors[(i+1)%3])}}
- if(kind==="port"){for(const x of [-6,6])for(const z of [1.2,5.5])add("gantry leg",x,4.1,z,.42,8,.42,"#bd9144");for(const z of [1.2,5.5])add("gantry beam",0,8.2,z,12.8,.55,.48,"#bd9144");add("gantry trolley",0,7.65,3.35,1.4,.7,4.8,"#535b5d");add("spreader",0,6.4,3.35,2.4,.18,3.4,"#535b5d")}
- else{add("rail bed",0,.20,3.5,18,.16,3.2,"#77756f");for(const z of [2.78,4.22])add("rail",0,.34,z,18,.12,.10,"#414b51");for(let x=-8;x<=8;x+=low?2:1)add("sleeper",x,.29,3.5,.22,.12,2.15,"#65574a");add("freight wagon",0,1.55,3.5,11,1.9,2.7,"#667a7e")}
+ for(let i=0;i<(low?2:3);i++){const x=-6+i*5.5;add("container",x,1.42,-3,2.45,2.6,6.05,colors[i]);if(!low){for(let j=1;j<=5;j++)add("container rib",x+1.24,1.42,-5.8+j*.92,.035,2.36,.06,"#8f9290");add("container",x,4.02,-3,2.45,2.6,6.05,colors[(i+1)%3])}
+ for(const side of [-1,1])add("container door post",x+side*.54,1.42,.041,.075,2.35,.045,"#c0c3bd");add("container door seam",x,1.42,.042,.035,2.5,.03,"#475256");}
+ if(kind==="port"){for(const x of [-6,6])for(const z of [1.2,5.5])add("gantry leg",x,4.1,z,.42,8,.42,"#bd9144");for(const z of [1.2,5.5])add("gantry beam",0,8.2,z,12.8,.55,.48,"#bd9144");add("gantry trolley",0,7.65,3.35,1.4,.7,4.8,"#535b5d");add("spreader",0,6.4,3.35,2.4,.18,3.4,"#535b5d");
+ for(const x of [-.85,.85])add("hoist cable",x,7.0,3.35,.035,1.1,.035,"#353d40");
+ add("operator cabin",5.25,6.55,3.35,1.25,1.35,1.35,"#55727d");
+ add("cabin window",5.25,6.78,4.035,1.05,.65,.035,"#9eb9c4");
+ if(!low)for(const x of [-6,6])for(const z of [1.2,5.5])add("gantry foot",x,.32,z,.8,.40,.8,"#77776d")}
+ else{add("rail bed",0,.20,3.5,18,.16,3.2,"#77756f");for(const z of [2.78,4.22])add("rail",0,.34,z,18,.12,.10,"#414b51");for(let x=-8;x<=8;x+=low?2:1)add("sleeper",x,.29,3.5,.22,.12,2.15,"#65574a");add("freight wagon",0,1.55,3.5,11,1.9,2.7,"#667a7e");
+ for(const x of [-3.7,3.7]){add("wagon bogie",x,.48,3.5,1.45,.22,1.9,"#454c50");for(const z of [2.78,4.22])add("wagon wheel assembly",x,.45,z,1.30,.23,.25,"#30373a")}
+ if(!low)for(let x=-4;x<=4;x+=2)for(const side of [-1,1])add("wagon side rib",x,1.55,3.5+side*1.36,.12,1.65,.10,"#92a0a0")}
  }else{
  add("platform",0,.42,-2,18,.6,3.4,"#b8b9ad");for(const x of [-7,0,7])add("column",x,2.15,-2,.2,3.0,.2,"#62747b");add("shelter",0,3.75,-2,18,.25,3.8,"#55717d");for(const x of [-5,5])add("bench",x,.95,-2.3,2.4,.18,.45,"#81715b");
  if(kind==="ferry")add("boarding reference",0,.28,3,5,.25,5,"#a7aca9");else{for(const z of [3.3,4.74])add("rail",0,.20,z,18,.12,.10,"#424d51");for(let x=-8;x<=8;x+=low?2:1)add("sleeper",x,.14,4.02,.22,.12,2.15,"#65574a")}
@@ -27,11 +38,19 @@ function terminalParts(kind,low=false){
 function warehouseParts(w,d,h,low=false,body=true){
  if(![w,d,h].every(Number.isFinite)||w<6||w>80||d<4||d>80||h<3.5||h>30)return [];
  const a=[],part=(kind,x,y,z,W,H,D,color)=>a.push({kind,x,y,z,w:W,h:H,l:D,color});
- if(body){part("body",0,h/2,-d/2,w,h,d,"#a5aaac");part("roof",0,h+.12,-d/2,w+.2,.24,d+.2,"#535e63");part("apron",0,.035,3,w,.07,6,"#858b8c")}
+ if(body){part("body",0,h/2,-d/2,w,h,d,"#a5aaac");part("roof",0,h+.12,-d/2,w+.2,.24,d+.2,"#535e63");part("apron",0,.035,3,w,.07,6,"#858b8c");
+ for(const x of [-w*.46,w*.46])part("yard edge",x,.079,3,.08,.018,5.6,"#e7c472");
+ if(!low)for(const x of [-w*.24,w*.24])part("roof skylight",x,h+.27,-d/2,Math.min(1.2,w*.13),.06,d*.52,"#839da7");
+ }
  const count=Math.min(low?3:6,Math.max(1,Math.floor(w/4.4))),spacing=w/(count+1),doorW=Math.min(3.15,spacing*.74),doorH=Math.min(3.2,h-.6);
  part("fascia",0,h-.30,.075,w,.36,.15,"#526a77");
  for(let i=0;i<count;i++){const x=(i-(count-1)/2)*spacing;part("dock",x,doorH/2,.10,doorW,doorH,.20,"#37454e");part("hood",x,doorH+.12,.43,doorW+.3,.18,.80,"#647d89");
  if(!low)for(let j=1;j<=4;j++)part("door rib",x,doorH*j/5,.215,doorW,.035,.025,"#74828a");
+ for(const side of [-1,1])part("dock frame",x+side*(doorW/2-.045),doorH/2,.225,.09,doorH,.055,"#d1d3cd");
+ part("dock head",x,doorH-.045,.225,doorW,.09,.055,"#d1d3cd");
+ if(h-doorH>=1.5)part("clerestory",x,(h+doorH)/2,.085,Math.min(doorW*.72,1.8),.38,.13,"#688995");
+ if(body){for(const side of [-1,1])part("bay marking",x+side*doorW*.42,.079,3,.075,.018,3.4,"#d9d7c3");part("dock bumper",x,.18,.25,Math.min(1.4,doorW*.55),.24,.19,"#384145")}
+
  if(body)for(const side of [-1,1])part("bollard",x+side*(doorW/2+.25),.45,.95,.12,.9,.12,"#dfb64a");
  }
  return a
