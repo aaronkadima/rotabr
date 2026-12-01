@@ -45,5 +45,11 @@ function roadFinish(wetness){
  const wet=clamp(Number.isFinite(wetness)?wetness:0,0,1);
  return {roughness:.92-.62*wet,albedo:1-.24*wet,normalLevel:.65-.22*wet};
 }
-const api={pixels,normalMap,canvas,babylon,treeParts,BIOMES,biomePreset,regionalTree,atmosphere,paintFinish,roadFinish};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaVisuals=api;
+function wetRoadLevel(wetness){return Math.round(clamp(Number.isFinite(wetness)?wetness:0,0,1)*2)}
+function roadPattern(theme="natural",level=0,size=256){
+ const img=pixels("asphalt",theme,size),factor=roadFinish(clamp(Number.isFinite(level)?level:0,0,2)/2).albedo;
+ if(factor!==1)for(let i=0;i<img.data.length;i+=4)for(let k=0;k<3;k++)img.data[i+k]=Math.round(img.data[i+k]*factor);
+ return img;
+}
+const api={pixels,normalMap,canvas,babylon,treeParts,BIOMES,biomePreset,regionalTree,atmosphere,paintFinish,roadFinish,wetRoadLevel,roadPattern};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaVisuals=api;
 })(typeof window!=="undefined"?window:globalThis);
