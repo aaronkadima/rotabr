@@ -444,3 +444,7 @@ Postes OSM explícitos (highway=street_lamp) próximos e fora do eixo rodoviári
 ### DEV 0.94 — revisão corretiva: faróis e sombras geográficas
 
 Farol principal projetado sobre o mapa em cockpit e câmera externa, com máscara luminosa suave orientada pelo veículo, alcance limitado por visibilidade e qualidade, brilho dependente de umidade e foco SpotLight para objetos Three próximos. A configuração auto/on/off existente é respeitada. Sombras aproximadas de veículos próximos, deslocadas pela direção solar e atenuadas por nuvens; texturas compartilhadas e limite de 5/12 veículos. Não são sombras de oclusão física sobre cartografia vetorial nem reflexos reais; a superfície da projeção usa a altura DEM no centro. Inspeção visual em inclinações, cruzamentos e dispositivos reais pendente. Testes unitários e Chromium de acionamento e presença das sombras incluídos.
+
+### DEV 0.94 — revisão corretiva: continuidade visual das vias secundárias
+
+Seleção limitada de vias OSM no nível do solo: aproximação à rota principal e propagação de conexões por nós compartilhados (ou coincidência de vértices quando identificadores faltam). Exclusão de vias privadas e proibidas a veículos, pontes, túneis e outras camadas. Segmentos visualizados localmente e sobrepostos à cartografia geográfica, com descarte por zonas. O grafo visual não autoriza conversões, não cria pista física navegável fora do corredor OSRM e não substitui o cálculo de rotas. Testes unitários e Chromium com OSM controlado incluídos; validação visual em trajetos reais pendente.

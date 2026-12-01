@@ -8,9 +8,16 @@ function matchSegment(a,b,nearest,sample){
  const t=sample(m.s),dot=(dx*t.d.x+dz*t.d.z)/L;if(Math.abs(dot)<.82)return null;
  return {from:Math.min(p.s,q.s),to:Math.max(p.s,q.s),forward:dot>0}
 }
+// Bounded connected at-grade road context, not a routable graph.
+function connectedWays(elements,project,limit=36){
+ const valid=(elements||[]).filter(e=>e.type==="way"&&/^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|service|living_street|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$/.test(e.tags?.highway||"")&&!["no","private"].includes(e.tags.access)&&!["no","private"].includes(e.tags.motor_vehicle)&&!(e.tags.bridge&&e.tags.bridge!=="no")&&!(e.tags.tunnel&&e.tags.tunnel!=="no")&&Number(e.tags.layer||0)===0&&e.geometry?.length>=2&&e.geometry.length<=180&&e.geometry.every(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lon))).slice(0,220);
+ const ways=valid.map(e=>{const p=e.geometry.map(project),keys=e.geometry.map((q,i)=>e.nodes?.length===e.geometry.length?"n:"+e.nodes[i]:"p:"+q.lat.toFixed(6)+","+q.lon.toFixed(6)),aligned=p.every(q=>q.d<=5),seed=p.some(q=>q.d<=3)&&p.some(q=>q.d>=10);return {e,p,keys,aligned,seed}}),vertices=new Set(ways.filter(w=>w.aligned).flatMap(w=>w.keys)),chosen=[],used=new Set();
+ for(let depth=0;depth<4&&chosen.length<limit;depth++){let changed=false;const frontier=new Set(vertices);for(const w of ways){if(used.has(w.e.id)||w.aligned||!w.p.some(q=>q.d<=180))continue;if(!(depth===0&&w.seed)&&!w.keys.some(k=>frontier.has(k)))continue;used.add(w.e.id);chosen.push(w.e);for(const k of w.keys)vertices.add(k);changed=true;if(chosen.length>=limit)break}if(!changed)break}
+ return chosen
+}
 function create(ctx){
  const {B,scene,nearest,sample,toWorld,toGeo,mat,box,getPlayer,bankHeight,status,addEvents,setMeta}=ctx;
- let disposed=false,loading=false,last=null,timer=0,abort=null,meshes=[],ids=new Set(),metadata=[],zones=[],generation=0;
+ let disposed=false,loading=false,last=null,timer=0,abort=null,meshes=[],ids=new Set(),metadata=[],zones=[],generation=0,connections=new Map();
  const V=(x=0,y=0,z=0)=>new B.Vector3(x,y,z);
  const R=root.RotaRules;
  function segmentGeometry(a,b,width,meshList){
@@ -21,7 +28,7 @@ function create(ctx){
   const mesh=new B.Mesh("OSM connecting road",scene);vd.applyToMesh(mesh);mesh.material=mat("connecting asphalt","#353a3d",0,.94);mesh.material.backFaceCulling=false;mesh.receiveShadows=true;meshList.push(mesh);
  }
  function process(data,center){
-  const events=[],group=[],newMeta=[];let rendered=0,signs=0;
+  const events=[],group=[],newMeta=[],zoneIds=[];let rendered=0,signs=0;const connected=new Set(connectedWays(data.elements,p=>nearest(toWorld(p.lat,p.lon))).map(e=>e.id));
   for(const e of (data.elements||[]).slice(0,220)){const t=e.tags||{},id=e.type+":"+e.id;if(ids.has(id))continue;
    if(e.type==="node"){
     const p=nearest(toWorld(e.lat,e.lon)),kind=t.railway==="level_crossing"?"railcrossing":({traffic_signals:"signal",stop:"stop",give_way:"yield",crossing:"crossing"})[t.highway];
@@ -41,23 +48,23 @@ function create(ctx){
      newMeta.push({from:m.from,to:m.to,name:t.name||t.ref||"",lanes:t.lanes||"",oneway:t.oneway||"",highway:t.highway});
     }
    }
-   if(crosses&&rendered<36){const width=clamp(parseFloat(t.width)||((parseFloat(t.lanes)||2)*3.1),3,11);
-    for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],mid=a.add(b).scale(.5);if(B.Vector3.Distance(mid,center)>450||nearest(mid).d>180)continue;segmentGeometry(a,b,width,group)}
-    rendered++;
+   if(connected.has(e.id)&&rendered<36){const width=clamp(parseFloat(t.width)||((parseFloat(t.lanes)||2)*3.1),3,11);
+    const pieces=[];for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],mid=a.add(b).scale(.5),L=Math.hypot(b.x-a.x,b.z-a.z);if(B.Vector3.Distance(mid,center)>450||nearest(mid).d>180||L<1||L>300||matchSegment(a,b,nearest,sample))continue;segmentGeometry(a,b,width,group);const [aLat,aLon]=toGeo(a),[bLat,bLon]=toGeo(b);pieces.push({a:[aLon,aLat],b:[bLon,bLat],station:nearest(mid).s})}
+    if(pieces.length){connections.set(id,{id,name:t.name||t.ref||"",kind:t.highway,width,oneway:t.oneway||"",pieces,source:"OSM · conexão visual; acesso não validado"});zoneIds.push(id);rendered++}
    }
    ids.add(id);
   }
   metadata.push(...newMeta);if(metadata.length>800)metadata=metadata.slice(-800);setMeta(metadata);addEvents(events);
-  zones.push(group);while(zones.length>3)for(const mesh of zones.shift())mesh.dispose();
+  zones.push({group,ids:zoneIds});while(zones.length>3){const old=zones.shift();for(const mesh of old.group)mesh.dispose();for(const id of old.ids){connections.delete(id);ids.delete(id)}}
   status("OSM: "+rendered+" conexões visuais · "+signs+" sinais · "+newMeta.length+" trechos");
  }
  async function refresh(){if(disposed||loading)return;const car=getPlayer();if(!car)return;const p=car.root.position;if(last&&B.Vector3.Distance(last,p)<450)return;last=p.clone();loading=true;const token=++generation;
   const [lat,lon]=toGeo(p),at=lat.toFixed(5)+","+lon.toFixed(5);
-  const q='[out:json][timeout:8];(node(around:180,'+at+')[natural=tree];node(around:450,'+at+')[barrier=toll_booth];node(around:450,'+at+')[amenity~"^(fuel|charging_station|hospital|police|weighbridge)$"];node(around:450,'+at+')[railway=level_crossing];node(around:450,'+at+')[highway~"^(traffic_signals|stop|give_way|crossing)$"];way(around:450,'+at+')[highway~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$"];);out geom 220;';
+  const q='[out:json][timeout:8];(node(around:180,'+at+')[natural=tree];node(around:450,'+at+')[barrier=toll_booth];node(around:450,'+at+')[amenity~"^(fuel|charging_station|hospital|police|weighbridge)$"];node(around:450,'+at+')[railway=level_crossing];node(around:450,'+at+')[highway~"^(traffic_signals|stop|give_way|crossing)$"];way(around:450,'+at+')[highway~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link|service|living_street)$"];);out geom 220;';
   abort=new AbortController();const tm=setTimeout(()=>abort.abort(),9500);status("OSM: consultando cruzamentos e sinalização…");
   try{const res=await fetch("https://overpass-api.de/api/interpreter",{method:"POST",body:new URLSearchParams({data:q}),signal:abort.signal});if(!res.ok)throw Error("HTTP "+res.status);const data=await res.json();if(!disposed&&token===generation)process(data,p)}catch(e){if(!disposed)status("OSM: contexto indisponível · regras didáticas")}finally{clearTimeout(tm);loading=false}
  }
- return {tick(dt){timer+=dt;if(timer>=15){timer=0;refresh()}},dispose(){disposed=true;abort?.abort();for(const g of zones)for(const m of g)m.dispose();zones=[]}}
+ return {connectionsNear(s){return [...connections.values()].flatMap(q=>q.pieces.filter(p=>Math.abs(p.station-s)<300).map((p,i)=>({...p,id:q.id+':'+p.a.join(',')+':'+i,width:q.width,kind:q.kind,name:q.name}))).slice(0,160)},snapshot(){return {ways:connections.size,segments:[...connections.values()].reduce((n,q)=>n+q.pieces.length,0)}},tick(dt){timer+=dt;if(timer>=15){timer=0;refresh()}},dispose(){disposed=true;abort?.abort();for(const g of zones)for(const m of g.group)m.dispose();zones=[];connections.clear()}}
 }
-const api={matchSegment,create};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaContext=api;
+const api={connectedWays,matchSegment,create};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaContext=api;
 })(typeof window!=="undefined"?window:globalThis);
