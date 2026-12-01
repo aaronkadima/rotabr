@@ -39,5 +39,10 @@ function wheelPhase(previous,speed,dt,radius){
 function turnLamp(turn,side,clock){
  return (side===0?turn==="←":side===1?turn==="→":false)&&Number.isFinite(clock)&&clock>=0&&Math.floor(clock*2)%2===0;
 }
-const api={shell,tire,rimBand,rimSpokes,detailParts,rimStyle,babylon,three,wheelPhase,turnLamp};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaModels=api;
+/* Bounded visual pose; the physics solver remains authoritative. */
+function suspensionPose(body,wheels){
+ const bounded=(n,limit)=>Number.isFinite(n)?Math.max(-limit,Math.min(limit,n)):0;
+ return {heave:bounded(body?.heave,.24),pitch:bounded(body?.pitch,.35),roll:bounded(body?.roll,.9),wheels:Array.isArray(wheels)?wheels.slice(0,4).map(w=>bounded(w,.24)):[]};
+}
+const api={shell,tire,rimBand,rimSpokes,detailParts,rimStyle,babylon,three,wheelPhase,turnLamp,suspensionPose};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaModels=api;
 })(typeof window!=="undefined"?window:globalThis);
