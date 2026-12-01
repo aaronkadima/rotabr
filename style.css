@@ -223,3 +223,5 @@ body.economy #rain{animation-duration:.65s}body.economy #digitalDash{box-shadow:
  #digitalDash .dash-trip span{white-space:normal}
  #touch button[data-key]{min-height:44px;height:44px}
 }
+
+#devInspectionGuide[hidden]{display:none!important}#devInspectionGuide{margin-top:8px;padding:8px 10px;border:1px solid #526873;border-radius:8px;font-size:12px;background:#152631}#devInspectionGuide summary{cursor:pointer;color:#a9e5d5;font-weight:650}#devInspectionGuide p{font-size:12px;line-height:1.45;margin:7px 0}#devInspectionGuide small{font-size:11px;line-height:1.4}
