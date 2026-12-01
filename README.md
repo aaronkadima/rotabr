@@ -436,3 +436,7 @@ Representação cenográfica compacta compartilhada entre Babylon e Three/MapLib
 ### DEV 0.94 — revisão corretiva: hidrografia animada
 
 Destaques de onda animados e compartilhados em polígonos e linhas de água OSM, com limites por feição e janela geográfica (32/64 modelos), verificações de margem e afastamento da rodovia. Sem preencher contornos abertos de costa. Fase, amplitude e brilho variam com vento, tempo e luminosidade; superfície local do Rio recebe material de água dinâmico. No mapa geográfico, os destaques são decorativos sobre o relevo e a cartografia de água existente. Não há reflexão especular de cena por render-to-texture, simulação hidráulica, batimetria ou marés; as alturas e larguras continuam aproximadas. Testes unitários e Chromium com OSM controlado incluídos. Inspeção visual real pendente.
+
+### DEV 0.94 — revisão corretiva: iluminação urbana
+
+Postes OSM explícitos (highway=street_lamp) próximos e fora do eixo rodoviário, com braço/luminária estimados e geometria compartilhada; postes didáticos usam o mesmo modelo. Ativação suave conforme luminosidade e nebulosidade, até duas luzes pontuais próximas (uma no modo econômico), emissividade e halo radial decorativo no mapa geográfico. Sem inventar postes quando OSM não contém registros. O halo não é iluminação física do pavimento vetorial; sombras adicionais de postes e faróis geográficos não são implementadas neste lote. Testes unitários e Chromium dia/noite incluídos; verificação visual e desempenho em hardware real pendentes.

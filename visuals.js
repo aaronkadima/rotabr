@@ -27,6 +27,12 @@ const BIOMES={amazon:{name:'Amazônia',ground:'#526d46',colors:['#265b36','#3972
 function biomePreset(key,override='auto'){if(Object.prototype.hasOwnProperty.call(BIOMES,override))return {key:override,...BIOMES[override],source:'seleção manual · artística'};const mapping={belem:'amazon',brasilia:'cerrado',bh:'atlantic',recife:'atlantic',curitiba:'atlantic',rio:'atlantic',serra:'atlantic',porto:'atlantic'},id=mapping[key]||'atlantic';return {key:id,...BIOMES[id],source:mapping[key]?'perfil regional aproximado':'perfil visual genérico · não classificado'}}
 function regionalTree(seed,h,biome='atlantic',economy=false){const p=BIOMES[biome]||BIOMES.atlantic,r=random(seed),height=Math.max(1,Math.min(24,Number(h)||p.min)),n=economy?2:4,parts=[{shape:'trunk',x:0,y:height*p.trunk/2,z:0,w:height*.055,h:height*p.trunk,l:height*.055,color:'#795d43'}];for(let i=0;i<n;i++){const a=i*Math.PI*2/n+r()*.5,d=i===0?0:height*p.spread*.27;parts.push({shape:'crown',x:Math.cos(a)*d,y:height*(p.trunk+.05+r()*.12),z:Math.sin(a)*d,w:height*p.spread*(.62+r()*.2),h:height*p.crown*(.8+r()*.25),l:height*p.spread*(.62+r()*.2),color:p.colors[i%p.colors.length]})}return parts}
 /* Continuous artistic lighting; independent of weather/vehicle physics. */
+// Shared pole geometry and smooth twilight intensity; dimensions are illustrative.
+function streetLampParts(h=6,arm=1.1){
+ if(!Number.isFinite(h)||h<3||h>15||!Number.isFinite(arm)||arm<0||arm>2)return [];
+ return [{kind:"pole",x:0,y:h/2,z:0,w:.15,h:h,l:.15,color:"#858e91"},{kind:"arm",x:0,y:h-.15,z:arm/2,w:.13,h:.13,l:Math.max(.13,arm),color:"#858e91"},{kind:"head",x:0,y:h-.20,z:arm,w:.46,h:.16,l:.62,color:"#e6d3a0"}]
+}
+function streetLampLevel(day,cloud=0){const d=clamp(Number.isFinite(day)?day:1,0,1),c=clamp(Number.isFinite(cloud)?cloud:0,0,1),t=clamp((.48+.10*c-d)/.42,0,1);return t*t*(3-2*t)}
 function atmosphere(daylight,altitude,cloudiness){
  const safe=(v,f)=>Number.isFinite(v)?v:f,day=clamp(safe(daylight,0),0,1),cloud=clamp(safe(cloudiness,0),0,1),alt=clamp(safe(altitude,-90),-90,90);
  const twilight=clamp(1-Math.abs(alt-2)/14,0,1)*(1-cloud);
@@ -51,5 +57,5 @@ function roadPattern(theme="natural",level=0,size=256){
  if(factor!==1)for(let i=0;i<img.data.length;i+=4)for(let k=0;k<3;k++)img.data[i+k]=Math.round(img.data[i+k]*factor);
  return img;
 }
-const api={pixels,normalMap,canvas,babylon,treeParts,BIOMES,biomePreset,regionalTree,atmosphere,paintFinish,roadFinish,wetRoadLevel,roadPattern};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaVisuals=api;
+const api={streetLampParts,streetLampLevel,pixels,normalMap,canvas,babylon,treeParts,BIOMES,biomePreset,regionalTree,atmosphere,paintFinish,roadFinish,wetRoadLevel,roadPattern};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaVisuals=api;
 })(typeof window!=="undefined"?window:globalThis);
