@@ -19,6 +19,8 @@ jobs:
       dev_html_sha: ${{ steps.build_stamp.outputs.dev_html_sha }}
       dev_game_sha: ${{ steps.build_stamp.outputs.dev_game_sha }}
       dev_audio_sha: ${{ steps.build_stamp.outputs.dev_audio_sha }}
+      dev_infra_sha: ${{ steps.build_stamp.outputs.dev_infra_sha }}
+      dev_road_sha: ${{ steps.build_stamp.outputs.dev_road_sha }}
     steps:
       - name: Checkout production
         uses: actions/checkout@v4
@@ -28,7 +30,7 @@ jobs:
       - name: Checkout development
         uses: actions/checkout@v4
         with:
-          ref: 025e39c339727dd7c4cba6bdf24a2fd003400239
+          ref: 484f4545274eca69449922c4622f3debc2b57da3
           path: development
       - uses: actions/setup-node@v4
         with:
@@ -145,6 +147,8 @@ jobs:
           echo "dev_html_sha=$(sha256sum site/dev/index.html | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
           echo "dev_game_sha=$(sha256sum site/dev/game.js | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
           echo "dev_audio_sha=$(sha256sum site/dev/audio.js | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "dev_infra_sha=$(sha256sum site/dev/infra.js | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "dev_road_sha=$(sha256sum site/dev/road.js | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/configure-pages@v5
       - name: Install browser smoke test dependencies
         run: |
@@ -212,8 +216,10 @@ jobs:
             if curl -fsSL --max-time 12 -H 'Cache-Control: no-cache' "$base/build.json?run=${{ github.run_id }}&attempt=$attempt" | jq -e --arg run '${{ github.run_id }}' --arg revision "$revision" --arg version "$version" '.run == $run and .revision == $revision and .version == $version' >/dev/null && \
               [ "$(public_sha index.html "run=${{ github.run_id }}&attempt=$attempt")" = '${{ needs.validate-and-build.outputs.dev_html_sha }}' ] && \
               [ "$(public_sha game.js "build=$revision")" = '${{ needs.validate-and-build.outputs.dev_game_sha }}' ] && \
-              [ "$(public_sha audio.js "build=$revision")" = '${{ needs.validate-and-build.outputs.dev_audio_sha }}' ]; then
-              echo "Public DEV $version revision $revision and HTML/game/audio contents confirmed"; exit 0
+              [ "$(public_sha audio.js "build=$revision")" = '${{ needs.validate-and-build.outputs.dev_audio_sha }}' ] && \
+              [ "$(public_sha infra.js "build=$revision")" = '${{ needs.validate-and-build.outputs.dev_infra_sha }}' ] && \
+              [ "$(public_sha road.js "build=$revision")" = '${{ needs.validate-and-build.outputs.dev_road_sha }}' ]; then
+              echo "Public DEV $version revision $revision and HTML/game/audio contents confirmed; infra/road contents confirmed"; exit 0
             fi
             sleep 5
           done
