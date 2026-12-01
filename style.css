@@ -209,3 +209,17 @@ body.economy #rain{animation-duration:.65s}body.economy #digitalDash{box-shadow:
 #garage .primary{background:linear-gradient(145deg,#86ddc1,#5ebda8);color:#102a29;font-weight:750;border-color:#9ce1ce}
 #garage .primary:disabled{opacity:.55}
 @media(prefers-reduced-motion:reduce){#weatherHaze{transition:none}}
+
+/* DEV 0.94 corrective 14: compact mobile dashboard and safe touch targets. */
+@media(max-width:400px) and (orientation:portrait){
+ #topbar{gap:3px}#topbar nav{min-width:0;flex:1;justify-content:flex-end;flex-wrap:wrap;gap:2px}#topbar button{min-height:30px;padding:3px 4px}
+ #digitalDash{grid-template-columns:minmax(74px,.8fr) minmax(0,1.35fr) minmax(80px,.95fr)}
+ #digitalDash>div{min-width:0}#digitalDash .dash-trip span,#digitalDash .dash-trip b{white-space:normal;overflow-wrap:anywhere}
+ #digitalDash .dash-weather{flex-wrap:wrap}#digitalDash #dashAlert{overflow-wrap:anywhere}
+}
+@media(pointer:coarse) and (orientation:landscape) and (max-height:380px){
+ :root{--dash-height:130px;--touch-height:52px}
+ #digitalDash{grid-template-columns:minmax(125px,1fr) minmax(0,2.05fr) minmax(120px,.9fr)}
+ #digitalDash .dash-trip span{white-space:normal}
+ #touch button[data-key]{min-height:44px;height:44px}
+}

@@ -8,17 +8,18 @@ function touchController(keys,onState=()=>{}){
 }
 function mount(opts){
  const $=id=>document.getElementById(id),buttons=[...document.querySelectorAll("#touch [data-key]")],touch=touchController(opts.keys,held=>buttons.forEach(b=>b.classList.toggle("held",held.includes(b.dataset.key))));
- const mobile=matchMedia("(pointer:coarse)").matches||innerWidth<760;let quality="auto";
+ const isMobile=()=>matchMedia("(pointer:coarse)").matches||innerWidth<760;let mobile=isMobile(),landscape=innerWidth>innerHeight,quality="auto";const captured=new Map();
  function economy(){return quality==="economy"||(quality==="auto"&&mobile)}
  function applyQuality(){const low=economy();$("qualityMode").textContent="Qualidade: "+(quality==="auto"?"automática ("+(low?"leve":"completa")+")":low?"leve":"completa");opts.quality(low)}
  $("qualityMode").onclick=()=>{quality=quality==="auto"?"economy":quality==="economy"?"full":"auto";applyQuality()};
- function clear(){touch.clear();opts.keys.clear()}
+ function clear(){captured.clear();touch.clear();opts.keys.clear()}
  for(const b of buttons){
- b.addEventListener("pointerdown",e=>{e.preventDefault();e.stopPropagation();if(e.pointerType==="mouse"&&e.button!==0)return;try{b.setPointerCapture(e.pointerId)}catch{}touch.down(e.pointerId,b.dataset.key);opts.focus()});
- for(const event of ["pointerup","pointercancel","lostpointercapture"])b.addEventListener(event,e=>touch.up(e.pointerId));
+ b.addEventListener("pointerdown",e=>{e.preventDefault();e.stopPropagation();if(e.pointerType==="mouse"&&e.button!==0)return;try{b.setPointerCapture(e.pointerId)}catch{}captured.set(e.pointerId,b.parentElement);touch.down(e.pointerId,b.dataset.key);opts.focus()});
+ b.addEventListener("pointermove",e=>{const group=captured.get(e.pointerId);if(!group)return;const hit=document.elementFromPoint(e.clientX,e.clientY)?.closest("#touch [data-key]");if(hit&&hit.parentElement===group)touch.down(e.pointerId,hit.dataset.key)});
+ for(const event of ["pointerup","pointercancel","lostpointercapture"])b.addEventListener(event,e=>{captured.delete(e.pointerId);touch.up(e.pointerId)});
  b.addEventListener("contextmenu",e=>e.preventDefault());
  }
- window.addEventListener("pointerup",e=>touch.up(e.pointerId));window.addEventListener("pointercancel",e=>touch.up(e.pointerId));window.addEventListener("blur",clear);document.addEventListener("visibilitychange",()=>{if(document.hidden)clear()});
+ const release=e=>{captured.delete(e.pointerId);touch.up(e.pointerId)};window.addEventListener("pointerup",release);window.addEventListener("pointercancel",release);window.addEventListener("blur",clear);window.addEventListener("resize",()=>{const next=isMobile(),side=innerWidth>innerHeight;if(side!==landscape||next!==mobile){clear();landscape=side;if(next!==mobile){mobile=next;if(quality==="auto")applyQuality()}update()}});document.addEventListener("visibilitychange",()=>{if(document.hidden)clear()});
  const dialogs=["settingsDialog","missionDialog","careerDialog","fleetDialog","companyDialog","mobilityDialog","routeAlternativesDialog","staffDialog","economyDialog","stationDialog"];
  function open(id){clear();if(!$(id).open)$(id).showModal()}
  function close(id){if($(id).open){clear();$(id).close();opts.focus()}}
@@ -27,7 +28,7 @@ function mount(opts){
  $("dashBelt").onclick=$("touchBelt").onclick=()=>{opts.action("c");opts.focus()};
  $("brakeAssist").onclick=()=>opts.action("t");
  $("recoverCar").onclick=()=>{close("settingsDialog");opts.action("r")};
- function update(){const copy=(id,from)=>{$(id).textContent=$(from).textContent};copy("dashRoad","roadName");copy("dashManeuver","maneuver");copy("dashDistance","remaining");copy("dashProtection","belt");copy("dashSignal","signal");copy("dashMission","missionTitle");copy("dashInstruction","instruction");copy("dashPerf","perfStatus");$("dashBelt").textContent=$("belt").textContent.includes("Capacete")?"Capacete":"Cinto";$("brakeAssist").textContent="Frenagem assistida: "+($("autoBrake").checked?"on":"off");const w=$("weather").textContent,temperature=w.match(/-?\d+(?:[.,]\d+)?\s*°C/),time=w.match(/\b\d{2}:\d{2}\b/);$("dashTemp").textContent=temperature?.[0]||"— °C";$("dashTime").textContent=time?.[0]||"—:—";$("dashWeather").textContent=w.split(" · ")[1]||"Clima indisponível";document.body.classList.toggle("driving",opts.active());document.body.classList.toggle("economy",economy())}
+ function update(){const set=(id,value)=>{const e=$(id),v=String(value);if(e.textContent!==v)e.textContent=v},copy=(id,from)=>set(id,$(from).textContent);copy("dashRoad","roadName");copy("dashManeuver","maneuver");copy("dashDistance","remaining");copy("dashProtection","belt");copy("dashSignal","signal");copy("dashMission","missionTitle");copy("dashInstruction","instruction");copy("dashPerf","perfStatus");set("dashBelt",$("belt").textContent.includes("Capacete")?"Capacete":"Cinto");set("brakeAssist","Frenagem assistida: "+($("autoBrake").checked?"on":"off"));const w=$("weather").textContent,temperature=w.match(/-?\d+(?:[.,]\d+)?\s*°C/),time=w.match(/\b\d{2}:\d{2}\b/);set("dashTemp",temperature?.[0]||"— °C");set("dashTime",time?.[0]||"—:—");set("dashWeather",w.split(" · ")[1]||"Clima indisponível");document.body.classList.toggle("driving",opts.active());document.body.classList.toggle("economy",economy())}
  applyQuality();update();
  return {clear,update,closeSettings:()=>close("settingsDialog"),blocked:()=>dialogs.some(id=>$(id).open),economy,snapshot:()=>({mobile,quality,economy:economy(),pointers:touch.snapshot(),settings:$("settingsDialog").open})}
 }
