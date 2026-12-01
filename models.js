@@ -30,5 +30,14 @@ function detailParts(v,key,low=false){const {w,l,h}=v;if(key==="moto")return [{n
  if(key==="truck"&&!low)for(let i=0;i<8;i++)out.push({name:"cargo rib",w:.028,h:h*.55,l:.045,x:w*.482,y:h*.65,z:-l*.46+i*l*.071,material:"trim"},{name:"cargo rib",w:.028,h:h*.55,l:.045,x:-w*.482,y:h*.65,z:-l*.46+i*l*.071,material:"trim"});return out}
 function babylon(B,scene,data,name,parent,material){const vd=new B.VertexData(),normals=[],indices=data.indices.slice();for(let i=0;i<indices.length;i+=3){const t=indices[i+1];indices[i+1]=indices[i+2];indices[i+2]=t}B.VertexData.ComputeNormals(data.positions,indices,normals);vd.positions=data.positions;vd.indices=indices;vd.normals=normals;vd.uvs=data.uvs;const mesh=new B.Mesh(name,scene);vd.applyToMesh(mesh);mesh.parent=parent;mesh.material=material;return mesh}
 function three(T,data,material){const geo=new T.BufferGeometry();geo.setAttribute("position",new T.Float32BufferAttribute(data.positions,3));geo.setAttribute("uv",new T.Float32BufferAttribute(data.uvs,2));geo.setIndex(data.indices);geo.computeVertexNormals();return new T.Mesh(geo,material)}
-const api={shell,tire,rimBand,rimSpokes,detailParts,rimStyle,babylon,three};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaModels=api;
+/* Animation follows simulation time and signed wheel travel, not route coordinates. */
+function wheelPhase(previous,speed,dt,radius){
+ const tau=2*Math.PI,old=Number.isFinite(previous)?previous:0;
+ if(!Number.isFinite(speed)||!Number.isFinite(dt)||dt<0||!Number.isFinite(radius)||radius<=0)return ((old%tau)+tau)%tau;
+ return (((old+speed*dt/radius)%tau)+tau)%tau;
+}
+function turnLamp(turn,side,clock){
+ return (side===0?turn==="←":side===1?turn==="→":false)&&Number.isFinite(clock)&&clock>=0&&Math.floor(clock*2)%2===0;
+}
+const api={shell,tire,rimBand,rimSpokes,detailParts,rimStyle,babylon,three,wheelPhase,turnLamp};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaModels=api;
 })(typeof window!=="undefined"?window:globalThis);
