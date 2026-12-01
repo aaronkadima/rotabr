@@ -28,7 +28,7 @@ jobs:
       - name: Checkout development
         uses: actions/checkout@v4
         with:
-          ref: 2a74c6e4e7b2ec8b8018b5361fe0260dc723a902
+          ref: 025e39c339727dd7c4cba6bdf24a2fd003400239
           path: development
       - uses: actions/setup-node@v4
         with:
@@ -155,7 +155,7 @@ jobs:
         run: |
           python3 -m http.server 8080 --bind 127.0.0.1 --directory site &
           cd development
-          node -e 'const {chromium}=require("playwright");(async()=>{const b=await chromium.launch({headless:true,args:["--no-sandbox"]});try{for(const viewport of [{width:1280,height:720},{width:390,height:844}]){const p=await b.newPage({viewport});await p.goto("http://127.0.0.1:8080/dev/",{waitUntil:"domcontentloaded",timeout:90000});const m=await (await p.request.get("http://127.0.0.1:8080/dev/build.json")).json();await p.waitForFunction(v=>document.getElementById("env")?.textContent==="· DEV "+v,m.version);if(!(await p.evaluate(()=>typeof window.RotaAudio?.create==="function")))throw Error("DEV audio module missing");await p.close()}console.log("PASS: DEV version label matches build metadata on desktop and mobile, audio module available")}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          node -e 'const {chromium}=require("playwright");(async()=>{const b=await chromium.launch({headless:true,args:["--no-sandbox"]});try{for(const viewport of [{width:1280,height:720},{width:390,height:844}]){const p=await b.newPage({viewport});await p.goto("http://127.0.0.1:8080/dev/",{waitUntil:"domcontentloaded",timeout:90000});const m=await (await p.request.get("http://127.0.0.1:8080/dev/build.json")).json();await p.waitForFunction(v=>document.getElementById("env")?.textContent==="· DEV "+v,m.version);if(!(await p.evaluate(()=>typeof window.RotaAudio?.create==="function")))throw Error("DEV audio module missing");if(!(await p.evaluate(()=>{const x=document.getElementById("soundVolume");if(!x||x.value!=="70")return false;x.value="50";x.dispatchEvent(new Event("input"));return document.getElementById("soundVolumeValue").textContent==="50%"&&localStorage.getItem("rotabr-audio-volume")==="0.5"})))throw Error("DEV volume control failed");await p.close()}console.log("PASS: DEV version label matches build metadata on desktop and mobile, audio module available")}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
           node smoke.cjs
       - uses: actions/upload-pages-artifact@v3
         with:
