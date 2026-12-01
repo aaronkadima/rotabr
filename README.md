@@ -366,3 +366,7 @@ Despacho terceirizado de carga entre armazéns virtuais, planos rodovia–ferrov
 ## DEV 0.88 — formação profissional
 
 Quatro módulos especializados: condução defensiva, motocicleta, passageiros e cargas. Desbloqueio por XP, provas teóricas, prática em circuito compatível com mínimo de 100 m, sem infrações e proteção nas duas interações. Certificados persistentes e opcionais; exame geral e exploração livre preservados. Não equivale a CNH, habilitação legal ou treinamento profissional acreditado. PROD preservada.
+
+## DEV 0.89 — economia regional dinâmica
+
+Oito corredores com índices fictícios diários (ciclo UTC) de demanda, energia e logística. Demanda modifica recompensa-base e bônus de ofertas diárias; energia modifica tarifa do posto virtual. Índices da operação fixados ao iniciar a missão. Painel regional no extrato e prévia de remuneração na garagem. Circuitos didáticos e rotas não classificadas preservam índice neutro; indicador logístico ainda informativo, sem alteração nas tarifas de armazenagem/multimodal. Não usa preços, demanda ou indicadores econômicos reais. PROD preservada.
