@@ -396,3 +396,5 @@ Complemento DEV 0.92: a faixa rodoviária geográfica usa três estados visuais 
 ## DEV 0.93 — animações (primeira etapa, isolada)
 
 Fase angular das rodas acumulada com deslocamento assinado por tempo de simulação, compartilhada com o renderizador geográfico, evitando saltos de fase por mudanças na coordenada da rota. O mapa usa ângulo real de direção e sinal efetivo de frenagem, inclusive assistida; setas geográficas seguem o relógio de simulação e a direção selecionada. Quatro pequenas lentes por veículo geográfico, sem texturas externas. Controle, aderência e colisores preservados. Testes unitários adicionados; sincronização visual, FPS e validação no navegador ainda pendentes. PROD preservada.
+
+Complemento DEV 0.93: transferência do movimento vertical, inclinação longitudinal e lateral da carroceria e curso visual individual das rodas ao renderizador geográfico; pivô da carroceria na altura do chassi, separado das rodas. Inclui a orientação transitória do tráfego durante mudanças de faixa. Limites visuais evitam valores inválidos; nenhuma intervenção na solução física. Testes unitários acrescentados, validação em navegador pendente.
