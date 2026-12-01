@@ -25,6 +25,7 @@ jobs:
       dev_atlas_sha: ${{ steps.build_stamp.outputs.dev_atlas_sha }}
       dev_marine_sha: ${{ steps.build_stamp.outputs.dev_marine_sha }}
       dev_visuals_sha: ${{ steps.build_stamp.outputs.dev_visuals_sha }}
+      dev_context_sha: ${{ steps.build_stamp.outputs.dev_context_sha }}
     steps:
       - name: Checkout production
         uses: actions/checkout@v4
@@ -34,7 +35,7 @@ jobs:
       - name: Checkout development
         uses: actions/checkout@v4
         with:
-          ref: 878d9ce3ea46a436401c996dd3a154cfd25548b5
+          ref: db25bf7718316d36c1e6b8b01a9f724f305a993e
           path: development
       - uses: actions/setup-node@v4
         with:
@@ -157,6 +158,7 @@ jobs:
           echo "dev_atlas_sha=$(sha256sum site/dev/atlas.js | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
           echo "dev_marine_sha=$(sha256sum site/dev/marine.js | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
           echo "dev_visuals_sha=$(sha256sum site/dev/visuals.js | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "dev_context_sha=$(sha256sum site/dev/context.js | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/configure-pages@v5
       - name: Install browser smoke test dependencies
         run: |
@@ -230,8 +232,9 @@ jobs:
               [ "$(public_sha geomap.js "build=$revision")" = '${{ needs.validate-and-build.outputs.dev_geo_sha }}' ] && \
               [ "$(public_sha atlas.js "build=$revision")" = '${{ needs.validate-and-build.outputs.dev_atlas_sha }}' ] && \
               [ "$(public_sha marine.js "build=$revision")" = '${{ needs.validate-and-build.outputs.dev_marine_sha }}' ] && \
-              [ "$(public_sha visuals.js "build=$revision")" = '${{ needs.validate-and-build.outputs.dev_visuals_sha }}' ]; then
-              echo "Public DEV $version revision $revision and HTML/game/audio contents confirmed; infra/road/geomap/atlas/marine/visuals contents confirmed"; exit 0
+              [ "$(public_sha visuals.js "build=$revision")" = '${{ needs.validate-and-build.outputs.dev_visuals_sha }}' ] && \
+              [ "$(public_sha context.js "build=$revision")" = '${{ needs.validate-and-build.outputs.dev_context_sha }}' ]; then
+              echo "Public DEV $version revision $revision and HTML/game/audio contents confirmed; infra/road/geomap/atlas/marine/visuals/context contents confirmed"; exit 0
             fi
             sleep 5
           done
