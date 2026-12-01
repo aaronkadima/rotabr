@@ -412,3 +412,7 @@ Volume ajustável 0–100% nas configurações, persistido localmente, ganho do 
 ### DEV 0.94 — revisão corretiva: túnel local
 
 Rotas OSM no simulador 3D local recebem revestimento, teto, passeios e luminárias ao longo de trechos de túnel rodoviário comprovadamente alinhados ao eixo simulado (até 1.500 m por intervalo, seção estimada a partir de tags). Exclui vias ferroviárias, passagens de edifício, bueiros e vias paralelas não alinhadas. Luz interna dedicada reutilizada por cena, redução da incidência solar no interior e faróis automáticos/limite visual da câmera também em túneis mapeados. Não é levantamento estrutural, não altera topografia ou colisores. Túnel geográfico MapLibre/Three, cobertura de túneis longos e validação visual continuam pendentes; depende dos dados OSM carregados. Testes de alinhamento e segmentação acrescentados.
+
+### DEV 0.94 — revisão corretiva: túnel geográfico
+
+O mesmo intervalo de túnel OSM alinhado à rota gera seções de revestimento, teto, passeios, portais e luminárias em Three/MapLibre; janela de 180 m atrás/220 m à frente, máximo de 60 seções, descarte das malhas e materiais fora do alcance. Ajuste da altura visual da câmera e iluminação interna em cockpit/externa. A altura segue o DEM do renderizador; não há escavação do terreno, perfil subterrâneo verificado ou representação real da seção. Vista panorâmica conserva luz externa. Teste Chromium com túnel OSM sintético na rota controlada, validação visual e publicação pendentes. Sem alterações de física, roteamento ou PROD.
