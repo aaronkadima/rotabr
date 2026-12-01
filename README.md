@@ -416,3 +416,7 @@ Rotas OSM no simulador 3D local recebem revestimento, teto, passeios e luminári
 ### DEV 0.94 — revisão corretiva: túnel geográfico
 
 O mesmo intervalo de túnel OSM alinhado à rota gera seções de revestimento, teto, passeios, portais e luminárias em Three/MapLibre; janela de 180 m atrás/220 m à frente, máximo de 60 seções, descarte das malhas e materiais fora do alcance. Ajuste da altura visual da câmera e iluminação interna em cockpit/externa. A altura segue o DEM do renderizador; não há escavação do terreno, perfil subterrâneo verificado ou representação real da seção. Vista panorâmica conserva luz externa. Teste Chromium com túnel OSM sintético na rota controlada, validação visual e publicação pendentes. Sem alterações de física, roteamento ou PROD.
+
+### DEV 0.94 — revisão corretiva: viadutos alinhados à rota
+
+Tabuleiro, longarinas esquemáticas e guarda-corpos compartilham parâmetros geométricos entre Babylon e Three/MapLibre. Seleção limitada a pontes rodoviárias OSM alinhadas ao eixo, com exclusão de ferrovia e passarelas; largura estimada, preservando a faixa de circulação. Janela geográfica limitada com descarte de malhas. O perfil altimétrico e os acessos existentes são preservados; não são gerados pilares com alturas ou fundações inventadas no corredor real, e estruturas sob o DEM podem ficar ocultas. Pilares do cenário didático permanecem. Ainda falta padronizar viadutos transversais, pilares e navegação de acessos reais. Testes unitários e Chromium acrescentados, sem validação visual real nesta etapa.

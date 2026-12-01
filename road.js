@@ -191,6 +191,13 @@ function tunnelSections(start,end,low=false){
  if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start||end-start>1500)return [];
  const n=Math.ceil((end-start)/(low?12:8));return Array.from({length:n},(_,i)=>({start:start+(end-start)*i/n,end:start+(end-start)*(i+1)/n,lamp:i%(low?2:2)===0}))
 }
+// Common visual section: clear carriageway, deck below driving surface and edge barriers.
+function bridgeParts(width,length){
+ if(!Number.isFinite(width)||!Number.isFinite(length)||width<7.8||width>24||length<=0||length>13)return [];
+ const out=[{kind:"deck",x:0,y:-.23,w:width,h:.46,l:length+.10}];
+ for(const side of [-1,1]){out.push({kind:"parapet",x:side*(width/2-.13),y:.43,w:.22,h:.86,l:length+.10});out.push({kind:"girder",x:side*width*.29,y:-.65,w:.45,h:.42,l:length+.10})}
+ return out
+}
 function structureEvents(){const t=STRUCTURES.tunnel;return [1,-1].flatMap(dir=>[{id:'tunnel-entry-'+dir,kind:'speed',s:dir===1?t.start-35:t.end+35,value:t.limit,dir,enforce:true,source:'Túnel didático'},{id:'tunnel-exit-'+dir,kind:'speed',s:dir===1?t.end:t.start,value:80,dir,enforce:true,source:'Rodovia didática'}])}
 const LOOP={straight:450,radius:65,length:900+130*Math.PI};
 function wrapS(s,length){if(s>=0&&s<length)return s;const r=s%length;return r<0?r+length:r===0?0:r}
@@ -222,5 +229,5 @@ function elevationProfile(values,length,limit=.12){
 }
 function profileAt(p,s){if(!p||!Number.isFinite(s))return null;const f=clamp(s,0,p.length)/p.spacing,i=Math.min(p.heights.length-2,Math.floor(f));return p.heights[i]+(p.heights[i+1]-p.heights[i])*(f-i)}
 function profileGraphic(p){const fmt=v=>v.toFixed(2),range=Math.max(1,p.maximum-p.minimum);return p.heights.map((v,i)=>fmt(4+232*i/(p.samples-1))+','+fmt(55-47*(v-p.minimum)/range)).join(' ')}
-const api={tunnelRanges,tunnelSections,elevationProfile,profileAt,profileGraphic,STRUCTURES,structureHeight,structureAt,structureEvents,LOOP,loopPose,loopNodes,wrapS,loopGap,loopSeparation,loopTraffic,loopTargets,RAMPS,BRANCH,BRANCHES,NETWORK_END,RETURN,RETURN_A,returnSpec,congestionLevel,mergeQueues,variableMessages,connectedPlans,networkMetrics,prepareNetworkTraffic,branchCenter,branchHeading,branchDistance,branchSpec,shortestPath,networkPlans,networkPlan,auxiliaryAt,rampDrive,smooth,wrapAngle,laneLimit,safeGap,trafficControl,laneChangePlan,trafficPlan,guidedMove};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaRoad=api;
+const api={bridgeParts,tunnelRanges,tunnelSections,elevationProfile,profileAt,profileGraphic,STRUCTURES,structureHeight,structureAt,structureEvents,LOOP,loopPose,loopNodes,wrapS,loopGap,loopSeparation,loopTraffic,loopTargets,RAMPS,BRANCH,BRANCHES,NETWORK_END,RETURN,RETURN_A,returnSpec,congestionLevel,mergeQueues,variableMessages,connectedPlans,networkMetrics,prepareNetworkTraffic,branchCenter,branchHeading,branchDistance,branchSpec,shortestPath,networkPlans,networkPlan,auxiliaryAt,rampDrive,smooth,wrapAngle,laneLimit,safeGap,trafficControl,laneChangePlan,trafficPlan,guidedMove};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaRoad=api;
 })(typeof window!=="undefined"?window:globalThis);
