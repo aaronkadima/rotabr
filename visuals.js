@@ -33,6 +33,17 @@ function streetLampParts(h=6,arm=1.1){
  return [{kind:"pole",x:0,y:h/2,z:0,w:.15,h:h,l:.15,color:"#858e91"},{kind:"arm",x:0,y:h-.15,z:arm/2,w:.13,h:.13,l:Math.max(.13,arm),color:"#858e91"},{kind:"head",x:0,y:h-.20,z:arm,w:.46,h:.16,l:.62,color:"#e6d3a0"}]
 }
 function streetLampLevel(day,cloud=0){const d=clamp(Number.isFinite(day)?day:1,0,1),c=clamp(Number.isFinite(cloud)?cloud:0,0,1),t=clamp((.48+.10*c-d)/.42,0,1);return t*t*(3-2*t)}
+// Approximate pavement effects for a vector-map renderer, not ray-traced shadows.
+function headlightFootprint(v,wet=0,visibility=5000,low=false){
+ if(!v||![v.w,v.l,v.h].every(Number.isFinite)||v.w<=0||v.l<=0||v.h<=0)return null;
+ const range=clamp((Number.isFinite(visibility)?visibility:5000)/40,12,32),width=clamp(v.w*2.8,3.2,6.2);
+ return {range:low?Math.min(24,range):range,width,origin:v.l*.5+.2,height:clamp(v.h*.4,.45,1.25),opacity:.33+.12*clamp(Number.isFinite(wet)?wet:0,0,1)}
+}
+function vehicleShadow(v,solar,cloud=0){
+ if(!v||![v.w,v.l,v.h].every(Number.isFinite)||v.w<=0||v.l<=0||v.h<=0)return null;
+ const day=clamp(solar?.daylight??0,0,1),c=clamp(Number.isFinite(cloud)?cloud:0,0,1),up=Math.max(.2,solar?.up??1),dx=-(solar?.east??0)/up*v.h*.4,dz=-(solar?.north??0)/up*v.h*.4,m=Math.max(1,Math.hypot(dx,dz)/3);
+ return {x:dx/m,z:dz/m,width:v.w*1.12,length:v.l*1.12,opacity:.12+.22*day*(1-c*.65)}
+}
 function atmosphere(daylight,altitude,cloudiness){
  const safe=(v,f)=>Number.isFinite(v)?v:f,day=clamp(safe(daylight,0),0,1),cloud=clamp(safe(cloudiness,0),0,1),alt=clamp(safe(altitude,-90),-90,90);
  const twilight=clamp(1-Math.abs(alt-2)/14,0,1)*(1-cloud);
@@ -57,5 +68,5 @@ function roadPattern(theme="natural",level=0,size=256){
  if(factor!==1)for(let i=0;i<img.data.length;i+=4)for(let k=0;k<3;k++)img.data[i+k]=Math.round(img.data[i+k]*factor);
  return img;
 }
-const api={streetLampParts,streetLampLevel,pixels,normalMap,canvas,babylon,treeParts,BIOMES,biomePreset,regionalTree,atmosphere,paintFinish,roadFinish,wetRoadLevel,roadPattern};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaVisuals=api;
+const api={headlightFootprint,vehicleShadow,streetLampParts,streetLampLevel,pixels,normalMap,canvas,babylon,treeParts,BIOMES,biomePreset,regionalTree,atmosphere,paintFinish,roadFinish,wetRoadLevel,roadPattern};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaVisuals=api;
 })(typeof window!=="undefined"?window:globalThis);

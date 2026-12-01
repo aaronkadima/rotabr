@@ -440,3 +440,7 @@ Destaques de onda animados e compartilhados em polígonos e linhas de água OSM,
 ### DEV 0.94 — revisão corretiva: iluminação urbana
 
 Postes OSM explícitos (highway=street_lamp) próximos e fora do eixo rodoviário, com braço/luminária estimados e geometria compartilhada; postes didáticos usam o mesmo modelo. Ativação suave conforme luminosidade e nebulosidade, até duas luzes pontuais próximas (uma no modo econômico), emissividade e halo radial decorativo no mapa geográfico. Sem inventar postes quando OSM não contém registros. O halo não é iluminação física do pavimento vetorial; sombras adicionais de postes e faróis geográficos não são implementadas neste lote. Testes unitários e Chromium dia/noite incluídos; verificação visual e desempenho em hardware real pendentes.
+
+### DEV 0.94 — revisão corretiva: faróis e sombras geográficas
+
+Farol principal projetado sobre o mapa em cockpit e câmera externa, com máscara luminosa suave orientada pelo veículo, alcance limitado por visibilidade e qualidade, brilho dependente de umidade e foco SpotLight para objetos Three próximos. A configuração auto/on/off existente é respeitada. Sombras aproximadas de veículos próximos, deslocadas pela direção solar e atenuadas por nuvens; texturas compartilhadas e limite de 5/12 veículos. Não são sombras de oclusão física sobre cartografia vetorial nem reflexos reais; a superfície da projeção usa a altura DEM no centro. Inspeção visual em inclinações, cruzamentos e dispositivos reais pendente. Testes unitários e Chromium de acionamento e presença das sombras incluídos.
