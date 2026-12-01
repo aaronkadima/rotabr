@@ -25,7 +25,24 @@ function treeParts(seed=1,h=6){const r=random(seed),parts=[{shape:"trunk",x:0,y:
 /* Artistic vegetation presets, not a geographic biome boundary dataset. */
 const BIOMES={amazon:{name:'Amazônia',ground:'#526d46',colors:['#265b36','#397243','#48834a'],min:8,max:17,density:.95,spread:.48,crown:.48,trunk:.68},cerrado:{name:'Cerrado',ground:'#a29a58',colors:['#66783c','#84954c','#586c3a'],min:3,max:8,density:.68,spread:.75,crown:.32,trunk:.52},caatinga:{name:'Caatinga',ground:'#b4a17a',colors:['#83905a','#9b9b68','#627344'],min:2,max:5,density:.38,spread:.66,crown:.25,trunk:.58},atlantic:{name:'Mata Atlântica',ground:'#60794a',colors:['#315e3b','#477d46','#659253'],min:5,max:13,density:.88,spread:.52,crown:.49,trunk:.64},pantanal:{name:'Pantanal',ground:'#829b72',colors:['#527e44','#6e9453','#3f7045'],min:4,max:10,density:.55,spread:.67,crown:.38,trunk:.63},pampa:{name:'Pampa',ground:'#a0a868',colors:['#677f42','#8da45f','#557747'],min:3,max:7,density:.18,spread:.62,crown:.39,trunk:.58}};
 function biomePreset(key,override='auto'){if(Object.prototype.hasOwnProperty.call(BIOMES,override))return {key:override,...BIOMES[override],source:'seleção manual · artística'};const mapping={belem:'amazon',brasilia:'cerrado',bh:'atlantic',recife:'atlantic',curitiba:'atlantic',rio:'atlantic',serra:'atlantic',porto:'atlantic'},id=mapping[key]||'atlantic';return {key:id,...BIOMES[id],source:mapping[key]?'perfil regional aproximado':'perfil visual genérico · não classificado'}}
-function regionalTree(seed,h,biome='atlantic',economy=false){const p=BIOMES[biome]||BIOMES.atlantic,r=random(seed),height=Math.max(1,Math.min(24,Number(h)||p.min)),n=economy?2:4,parts=[{shape:'trunk',x:0,y:height*p.trunk/2,z:0,w:height*.055,h:height*p.trunk,l:height*.055,color:'#795d43'}];for(let i=0;i<n;i++){const a=i*Math.PI*2/n+r()*.5,d=i===0?0:height*p.spread*.27;parts.push({shape:'crown',x:Math.cos(a)*d,y:height*(p.trunk+.05+r()*.12),z:Math.sin(a)*d,w:height*p.spread*(.62+r()*.2),h:height*p.crown*(.8+r()*.25),l:height*p.spread*(.62+r()*.2),color:p.colors[i%p.colors.length]})}return parts}
+function treeForm(seed,biome='atlantic',hint=''){
+ if(hint==='palm'||hint==='conifer')return hint;
+ const r=random(seed^0x21fba7)(),forms={amazon:['tall','tall','broad','palm'],atlantic:['tall','broad','broad','palm'],cerrado:['broad','open','open','broad'],caatinga:['open','open','broad','open'],pantanal:['broad','palm','open','broad'],pampa:['broad','open','broad','conifer']},p=forms[biome]||forms.atlantic;
+ return p[Math.floor(r*p.length)]
+}
+function regionalTree(seed,h,biome='atlantic',economy=false,hint=''){
+ const p=BIOMES[biome]||BIOMES.atlantic,r=random(seed),height=clamp(Number(h)||p.min,2,24),form=treeForm(seed,biome,hint),parts=[],add=(shape,x,y,z,w,H,l,color,rx=0,ry=0,rz=0,sway=0)=>parts.push({shape,x,y,z,w,h:H,l,color,rx,ry,rz,sway,form});
+ const bark='#795d43',col=i=>p.colors[i%p.colors.length],trunkH=height*(form==='palm'?.83:form==='conifer'?.84:p.trunk),width=height*(form==='palm'?.035:.055);
+ add('trunk',0,trunkH/2,0,width,trunkH,width,bark);
+ if(form==='palm'){const n=economy?5:9;for(let i=0;i<n;i++){const a=i*Math.PI*2/n+r()*.14,d=height*.145;add('frond',Math.sin(a)*d,height*.85+(r()-.5)*height*.04,Math.cos(a)*d,height*.095,height*.045,height*.34,col(i),-.15-r()*.20,a,0,1)}return parts}
+ if(form==='conifer'){const n=economy?2:4;for(let i=0;i<n;i++){const t=i/(n-1),w=height*(.43-.22*t);add('cone',0,height*(.53+.35*t),0,w,height*.34,w,col(i),0,r(),0,.5)}return parts}
+ const n=economy?2:form==='open'?5:6,spread=height*p.spread*(form==='broad'?1.22:form==='tall'?.78:1.0),crown=height*p.crown*(form==='tall'?1.06:form==='open'?.65:.83);
+ for(let i=0;i<n;i++){const a=i*Math.PI*2/n+r()*.35,d=i===0?0:spread*(.30+r()*.15),x=Math.cos(a)*d,z=Math.sin(a)*d,y=height*(p.trunk+.08+r()*.13)+(form==='tall'&&i===0?height*.05:0);
+ if(!economy&&i>0){const bottom=height*.36,dy=y-bottom,L=Math.hypot(x,dy,z);add('branch',x/2,(y+bottom)/2,z/2,width*.55,L,width*.55,bark,Math.atan2(z,dy),0,-Math.atan2(x,Math.hypot(dy,z)),.1)}
+ add('crown',x,y,z,spread*(.70+r()*.22),crown*(.86+r()*.23),spread*(.68+r()*.25),col(i),0,a,0,.65+r()*.35)}
+ return parts
+}
+function foliageMotion(t,wind=0,seed=0){const w=clamp(Number.isFinite(wind)?wind:0,0,80)/80,time=Number.isFinite(t)?t:0,p=(seed%101)*.17,a=.009+.065*w;return {x:Math.sin(time*(.72+w*.8)+p)*a,z:Math.sin(time*(.48+w*.6)+p*1.7)*a*.65}}
 /* Continuous artistic lighting; independent of weather/vehicle physics. */
 // Shared pole geometry and smooth twilight intensity; dimensions are illustrative.
 function streetLampParts(h=6,arm=1.1){
@@ -68,5 +85,5 @@ function roadPattern(theme="natural",level=0,size=256){
  if(factor!==1)for(let i=0;i<img.data.length;i+=4)for(let k=0;k<3;k++)img.data[i+k]=Math.round(img.data[i+k]*factor);
  return img;
 }
-const api={headlightFootprint,vehicleShadow,streetLampParts,streetLampLevel,pixels,normalMap,canvas,babylon,treeParts,BIOMES,biomePreset,regionalTree,atmosphere,paintFinish,roadFinish,wetRoadLevel,roadPattern};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaVisuals=api;
+const api={treeForm,foliageMotion,headlightFootprint,vehicleShadow,streetLampParts,streetLampLevel,pixels,normalMap,canvas,babylon,treeParts,BIOMES,biomePreset,regionalTree,atmosphere,paintFinish,roadFinish,wetRoadLevel,roadPattern};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaVisuals=api;
 })(typeof window!=="undefined"?window:globalThis);
