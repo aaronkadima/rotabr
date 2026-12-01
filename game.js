@@ -1,4 +1,4 @@
-/* ROTA BR 0.89 • WebGL edition. All world dimensions are metres. */
+/* ROTA BR 0.90 • WebGL edition. All world dimensions are metres. */
 "use strict";
 const $=id=>document.getElementById(id), keys=new Set(), clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 const CORRIDORS={
@@ -217,7 +217,7 @@ function updateLamps(car,brake,turn,night,clock){car.headMat.emissiveColor=B().C
 let biomeState=null,waterRipples=[],waterClock=0;
 function terrain(){waterRipples=[];waterClock=0;biomeState=window.RotaVisuals.biomePreset(Object.keys(CORRIDORS).find(k=>CORRIDORS[k]===cfg),$('biomeMode').value);$('biomeStatus').textContent=biomeState.name+' · '+biomeState.source;let xs=route.map(x=>x.p.x),zs=route.map(x=>x.p.z),minX=Math.min(...xs),maxX=Math.max(...xs),minZ=Math.min(...zs),maxZ=Math.max(...zs),sea=cfg===CORRIDORS.rio&&roadSource.startsWith("Geometria");let ground=box("world ground",maxX-minX+500,.5,maxZ-minZ+500,V((minX+maxX)/2,-.27,(minZ+maxZ)/2),mat("ground",sea?"#4b7987":biomeState.ground,sea?.25:0,sea?.30:.95));ground.receiveShadows=true;ground.position.y=roundRoad()||junctionRoad()||structureRoad()||tollRoad()?-.27:Math.min(...route.map(q=>q.p.y))-5;
 if(marine){for(const [z,depth] of [[200,400],[950,660]]){box("land terminal",500,.5,depth,V(0,-.35,z),mat("port ground","#88877b",0,.95)).receiveShadows=true;}let water=box("canal navegável",500,.12,220,V(0,-1.5,510),mat("water","#367e96",.30,.19));water.receiveShadows=true;for(let i=0;i<(lowGraphics?12:30);i++){const x=-225+(i%10)*49,z=419+Math.floor(i/10)*76,m=box("water ripple",18,.015,.10,V(x,-1.42,z),mat("ripple","#71a4b0",.18,.36));waterRipples.push({m,x,z,phase:i*.61})}}const visual=window.RotaVisuals,asphalt=visual.babylon(B(),scene,mat("asphalt","#55585a",.015,.92),"asphalt",3,3);
-visual.babylon(B(),scene,mat("shoulder","#777a75"),"concrete",2,3);visual.babylon(B(),scene,mat("verge","#557049"),"grass",18,4);visual.babylon(B(),scene,mat("outer terrain","#466344"),"grass",30,4);visualStats.textures=8;
+visual.babylon(B(),scene,mat("shoulder","#777a75"),"concrete",2,3);visual.babylon(B(),scene,mat("verge","#557049"),"grass",18,4,biomeState.key);visual.babylon(B(),scene,mat("outer terrain","#466344"),"grass",30,4,biomeState.key);visualStats.textures=8;
 strip("shoulders",0,2*roadHalf()+3.2,.012,mat("shoulder","#777a75"));strip("road",0,2*roadHalf(),.026,asphalt);
 const collision=strip("road collision",0,2*roadHalf()+3.2,.026,mat("collider","#333333"));collision.isVisible=false;staticCollider(collision,.65);
 if(!sea&&!roundRoad()&&!structureRoad()){for(const side of [-1,1]){let verge=strip("grassy verge",side*(27.6+roadHalf()-3.6),45,-.12,mat("verge","#557049"));staticCollider(verge,.9);strip("outer terrain",side*(91+roadHalf()-3.6),82,-.8,mat("outer terrain","#466344"))}}strip("edge right",roadHalf()-.06,.13,.039,mat("white line","#e9e7df"));strip("edge left",-roadHalf()+.06,.13,.039,mat("white line","#e9e7df"));
