@@ -16,9 +16,19 @@ function tire(r,width,low=false){const N=low?16:72,profile=low?[[-.50,.72],[-.50
  for(let j=0;j<profile.length;j++){const [x,f]=profile[j];for(let i=0;i<=N;i++){const a=i*2*Math.PI/N,block=low||Math.abs(x)>.32?0:.006*Math.pow(Math.sin(12*a),2),rr=r*(f-block);positions.push(x*width,rr*Math.cos(a),rr*Math.sin(a));uvs.push(i/N,j/(profile.length-1));if(j&&i){let k=j*(N+1)+i,p=k-N-1;indices.push(p-1,p,k-1,p,k,k-1)}}}return {positions,indices,uvs}
 }
 function rimStyle(key){return key==="truck"?"heavy":key==="moto"?"sport":key==="van"?"utility":"alloy"}
+/* Open wheel rim, shared by both renderers; +X is the wheel axis. */
+function rimBand(r,width){
+ const N=48,positions=[],indices=[],uvs=[],x=width/2+.004,profile=[[-x,.725],[x,.725],[x,.56],[-x,.56],[-x,.725]];
+ for(let j=0;j<profile.length;j++){const [ax,f]=profile[j];for(let i=0;i<=N;i++){const a=i*2*Math.PI/N;positions.push(ax,r*f*Math.cos(a),r*f*Math.sin(a));uvs.push(i/N,j/4);if(j&&i){const k=j*(N+1)+i,p=k-N-1;indices.push(p-1,p,k-1,p,k,k-1)}}}
+ return {positions,indices,uvs};
+}
+function rimSpokes(r,width,key){
+ const count=key==="truck"?8:key==="moto"||key==="van"||key==="pickup"?6:5,thickness=key==="truck"?.15:key==="moto"?.075:.105;
+ return Array.from({length:count},(_,i)=>{const a=i*2*Math.PI/count;return {w:width+.014,h:r*thickness,l:r*.55,y:Math.sin(a)*r*.37,z:Math.cos(a)*r*.37,angle:-a}});
+}
 function detailParts(v,key,low=false){const {w,l,h}=v;if(key==="moto")return [{name:"front fork L",w:.045,h:h*.37,l:.06,x:-.12,y:h*.43,z:l*.28,material:"alloy"},{name:"front fork R",w:.045,h:h*.37,l:.06,x:.12,y:h*.43,z:l*.28,material:"alloy"},{name:"tail rack",w:w*.55,h:.035,l:.5,x:0,y:h*.62,z:-l*.25,material:"trim"}];const out=[];for(const side of [-1,1]){out.push({name:"side sill trim",w:.028,h:h*.043,l:l*.56,x:side*w*.49,y:h*.22,z:0,material:"trim"},{name:"side marker",w:.024,h:.045,l:.12,x:side*w*.499,y:h*.43,z:l*.32,material:"alloy"},{name:"bumper reflector",w:w*.1,h:.035,l:.025,x:side*w*.34,y:h*.27,z:-l*.505,material:"tail"});if(!low)for(const z of [-l*.14,l*.10])out.push({name:"door seam",w:.014,h:h*.19,l:.015,x:side*w*.499,y:h*.35,z,material:"trim"})}
  if(key==="truck"&&!low)for(let i=0;i<8;i++)out.push({name:"cargo rib",w:.028,h:h*.55,l:.045,x:w*.482,y:h*.65,z:-l*.46+i*l*.071,material:"trim"},{name:"cargo rib",w:.028,h:h*.55,l:.045,x:-w*.482,y:h*.65,z:-l*.46+i*l*.071,material:"trim"});return out}
 function babylon(B,scene,data,name,parent,material){const vd=new B.VertexData(),normals=[],indices=data.indices.slice();for(let i=0;i<indices.length;i+=3){const t=indices[i+1];indices[i+1]=indices[i+2];indices[i+2]=t}B.VertexData.ComputeNormals(data.positions,indices,normals);vd.positions=data.positions;vd.indices=indices;vd.normals=normals;vd.uvs=data.uvs;const mesh=new B.Mesh(name,scene);vd.applyToMesh(mesh);mesh.parent=parent;mesh.material=material;return mesh}
 function three(T,data,material){const geo=new T.BufferGeometry();geo.setAttribute("position",new T.Float32BufferAttribute(data.positions,3));geo.setAttribute("uv",new T.Float32BufferAttribute(data.uvs,2));geo.setIndex(data.indices);geo.computeVertexNormals();return new T.Mesh(geo,material)}
-const api={shell,tire,detailParts,rimStyle,babylon,three};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaModels=api;
+const api={shell,tire,rimBand,rimSpokes,detailParts,rimStyle,babylon,three};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaModels=api;
 })(typeof window!=="undefined"?window:globalThis);
