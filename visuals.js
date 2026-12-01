@@ -6,7 +6,7 @@ function random(seed){let v=seed>>>0;return ()=>{v=(Math.imul(v,1664525)+1013904
 const GROUND_PALETTES={amazon:[65,96,57],cerrado:[145,139,79],caatinga:[163,148,109],atlantic:[87,119,71],pantanal:[119,143,91],pampa:[140,151,91]};
 function pixels(kind,variant="natural",size=256){
  const rng=random(435+kind.length*71),data=new Uint8ClampedArray(size*size*4),night=variant==="night";
- const base=kind==="asphalt"?(night?[48,52,62]:[83,86,87]):kind==="grass"?(GROUND_PALETTES[variant]||(night?[40,56,45]:[94,121,69])):kind==="concrete"?[163,159,149]:kind==="bark"?[103,79,58]:kind==="leaf"?[53,95,48]:variant==="urban"?[185,179,165]:night?[78,84,99]:[177,169,148];
+ const base=kind==="asphalt"?(night?[48,52,62]:[83,86,87]):kind==="grass"?((Object.hasOwn(GROUND_PALETTES,variant)?GROUND_PALETTES[variant]:null)||(night?[40,56,45]:[94,121,69])):kind==="concrete"?[163,159,149]:kind==="bark"?[103,79,58]:kind==="leaf"?[53,95,48]:variant==="urban"?[185,179,165]:night?[78,84,99]:[177,169,148];
  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
  let n=(rng()-.5)*(kind==="asphalt"?36:kind==="grass"?49:kind==="leaf"?50:22),r=base[0]+n,g=base[1]+n,b=base[2]+n;
  const u=2*Math.PI*x/size,v=2*Math.PI*y/size;
@@ -26,5 +26,14 @@ function treeParts(seed=1,h=6){const r=random(seed),parts=[{shape:"trunk",x:0,y:
 const BIOMES={amazon:{name:'Amazônia',ground:'#526d46',colors:['#265b36','#397243','#48834a'],min:8,max:17,density:.95,spread:.48,crown:.48,trunk:.68},cerrado:{name:'Cerrado',ground:'#a29a58',colors:['#66783c','#84954c','#586c3a'],min:3,max:8,density:.68,spread:.75,crown:.32,trunk:.52},caatinga:{name:'Caatinga',ground:'#b4a17a',colors:['#83905a','#9b9b68','#627344'],min:2,max:5,density:.38,spread:.66,crown:.25,trunk:.58},atlantic:{name:'Mata Atlântica',ground:'#60794a',colors:['#315e3b','#477d46','#659253'],min:5,max:13,density:.88,spread:.52,crown:.49,trunk:.64},pantanal:{name:'Pantanal',ground:'#829b72',colors:['#527e44','#6e9453','#3f7045'],min:4,max:10,density:.55,spread:.67,crown:.38,trunk:.63},pampa:{name:'Pampa',ground:'#a0a868',colors:['#677f42','#8da45f','#557747'],min:3,max:7,density:.18,spread:.62,crown:.39,trunk:.58}};
 function biomePreset(key,override='auto'){if(Object.prototype.hasOwnProperty.call(BIOMES,override))return {key:override,...BIOMES[override],source:'seleção manual · artística'};const mapping={belem:'amazon',brasilia:'cerrado',bh:'atlantic',recife:'atlantic',curitiba:'atlantic',rio:'atlantic',serra:'atlantic',porto:'atlantic'},id=mapping[key]||'atlantic';return {key:id,...BIOMES[id],source:mapping[key]?'perfil regional aproximado':'perfil visual genérico · não classificado'}}
 function regionalTree(seed,h,biome='atlantic',economy=false){const p=BIOMES[biome]||BIOMES.atlantic,r=random(seed),height=Math.max(1,Math.min(24,Number(h)||p.min)),n=economy?2:4,parts=[{shape:'trunk',x:0,y:height*p.trunk/2,z:0,w:height*.055,h:height*p.trunk,l:height*.055,color:'#795d43'}];for(let i=0;i<n;i++){const a=i*Math.PI*2/n+r()*.5,d=i===0?0:height*p.spread*.27;parts.push({shape:'crown',x:Math.cos(a)*d,y:height*(p.trunk+.05+r()*.12),z:Math.sin(a)*d,w:height*p.spread*(.62+r()*.2),h:height*p.crown*(.8+r()*.25),l:height*p.spread*(.62+r()*.2),color:p.colors[i%p.colors.length]})}return parts}
-const api={pixels,normalMap,canvas,babylon,treeParts,BIOMES,biomePreset,regionalTree};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaVisuals=api;
+/* Continuous artistic lighting; independent of weather/vehicle physics. */
+function atmosphere(daylight,altitude,cloudiness){
+ const safe=(v,f)=>Number.isFinite(v)?v:f,day=clamp(safe(daylight,0),0,1),cloud=clamp(safe(cloudiness,0),0,1),alt=clamp(safe(altitude,-90),-90,90);
+ const twilight=clamp(1-Math.abs(alt-2)/14,0,1)*(1-cloud);
+ const mix=(a,b,t)=>a+(b-a)*t,sky=[mix(.045,.53,day),mix(.065,.71,day),mix(.11,.84,day)];
+ const overcast=[.46,.51,.55],cloudMix=cloud*day*.72;
+ for(let i=0;i<3;i++)sky[i]=clamp(mix(sky[i],overcast[i],cloudMix)+[.22,.075,-.045][i]*twilight,0,1);
+ return {sky,sun:[1,1-.22*twilight,1-.43*twilight],sunIntensity:.06+day*(1.84-cloud*.9),ambientIntensity:.22+day*.58,twilight};
+}
+const api={pixels,normalMap,canvas,babylon,treeParts,BIOMES,biomePreset,regionalTree,atmosphere};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaVisuals=api;
 })(typeof window!=="undefined"?window:globalThis);
