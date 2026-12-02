@@ -16,6 +16,16 @@ function adaptiveResolution(apply){
  return level
  }}
 }
+// Yield between bounded batches without exposing a partially initialized mission.
+async function progressiveBatch(count,build,{batch=3,yieldTask=()=>new Promise(resolve=>setTimeout(resolve,0)),valid=()=>true,progress=()=>{}}={}){
+ if(!Number.isInteger(count)||count<0||!Number.isInteger(batch)||batch<1)throw new RangeError("Invalid batch");
+ for(let i=0;i<count;i++){
+  if(!valid())return false;
+  build(i);
+  if((i+1)%batch===0||i+1===count){progress(i+1,count);if(i+1<count)await yieldTask()}
+ }
+ return valid();
+}
 function mount(opts){
  const $=id=>document.getElementById(id),buttons=[...document.querySelectorAll("#touch [data-key]")],touch=touchController(opts.keys,held=>buttons.forEach(b=>b.classList.toggle("held",held.includes(b.dataset.key))));
  const isMobile=()=>matchMedia("(pointer:coarse)").matches||innerWidth<760;let mobile=isMobile(),landscape=innerWidth>innerHeight,quality="auto";const captured=new Map();
@@ -42,5 +52,5 @@ function mount(opts){
  applyQuality();update();
  return {clear,update,closeSettings:()=>close("settingsDialog"),blocked:()=>dialogs.some(id=>$(id).open),economy,snapshot:()=>({mobile,quality,economy:economy(),pointers:touch.snapshot(),settings:$("settingsDialog").open})}
 }
-const api={touchController,adaptiveResolution,mount};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaMobileUI=api;
+const api={touchController,adaptiveResolution,progressiveBatch,mount};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaMobileUI=api;
 })(typeof window!=="undefined"?window:globalThis);

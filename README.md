@@ -532,3 +532,6 @@ Consulta OSM limitada de vias com barrier=guard_rail. O modelo compartilhado rep
 
 ## DEV 0.95 — desempenho mobile
 Resolução Babylon adaptativa no modo automático mobile durante condução local: escala 1,25–2, redução após 1,2 s de quadros lentos e recuperação após 4 s de quadros rápidos. Modos manuais preservados; não altera física, OSM ou geometria. Modo geográfico MapLibre não recebe essa adaptação. Inspecionar treinamento offline em retrato e paisagem; ganhos de FPS dependem do dispositivo e ainda requerem medição física. DEV 0.94 encerrada na revisão 26; revisão 27 dispensada, não implementada.
+
+## DEV 0.96 — carregamento progressivo
+A preparação dos veículos de tráfego cede o controle ao navegador entre lotes de dois veículos no modo econômico e quatro no completo, com progresso no painel de carregamento. A missão só é ativada após todos os veículos serem preparados, preservando posições, regras e colisões iniciais. Não altera a geometria OSM nem cria vias; os cenários de treinamento continuam sintéticos. Inspecionar início de missão em retrato e paisagem, treinamento com tráfego e travessia marítima sem tráfego. A construção do terreno e o download de recursos ainda não são progressivos; ganhos de responsividade precisam de medição em dispositivos físicos.
