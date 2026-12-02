@@ -519,3 +519,8 @@ Logs do job 143080674169 confirmam timeout de 10 segundos na nova asserção con
 ### DEV 0.94 — revisão corretiva 25: acabamento de borda do pavimento geográfico
 
 Reaplicação do plano offline sobre a base 150f84c29cc6 que integra a correção do cockpit. Faixas internas de acabamento de 0,40 m em ambas as bordas da superfície modelada de 7,20 m; duas feições GeoJSON, abaixo das marcações, sem alterar a largura de condução, colisão, geometria física ou inventário de acostamentos reais. Textura procedural de granulação e manchas, variantes diurna/noturna, opacidade ajustada ao estado molhado e alternativa sem textura para a opção detalhes desativada. A cor plana do asfalto também escurece no tema noturno. Testes unitários de determinismo e atenuação, e smoke test das duas feições, padrão diurno/noturno e controle de detalhes. Ainda não representa acostamentos mapeados, defensas reais ou pavimento fotorrealista. Workflow #141 permanece fixado à correção 23–24; revisão 25 não publicada até validação do ciclo anterior. PROD 0.7 e bloqueio DEV 0.95 preservados.
+
+
+### DEV 0.94 — complemento corretivo da revisão 25: recuperação de infraestrutura OSM
+
+Revisão de infra.js identificou que a posição da última consulta era registrada antes da resposta. Se o Overpass falhasse, a distância mínima de 650 m bloquearia novas tentativas mesmo sem dados. A posição de referência é agora uma cópia da posição efetivamente consultada e só é atualizada após processamento bem-sucedido de uma resposta completa. Falhas preservam o cache anterior e permitem nova tentativa no ciclo existente de 12 s, sem requisições simultâneas. A correção não aumenta o limite de geometria nem cria infraestrutura fictícia. Validação de navegador e publicação pendentes junto da revisão 25.
