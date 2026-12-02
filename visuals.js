@@ -47,6 +47,15 @@ function regionalTree(seed,h,biome='atlantic',economy=false,hint=''){
 function foliageMotion(t,wind=0,seed=0){const w=clamp(Number.isFinite(wind)?wind:0,0,80)/80,time=Number.isFinite(t)?t:0,p=(seed%101)*.17,a=.009+.065*w;return {x:Math.sin(time*(.72+w*.8)+p)*a,z:Math.sin(time*(.48+w*.6)+p*1.7)*a*.65}}
 /* Continuous artistic lighting; independent of weather/vehicle physics. */
 // Shared pole geometry and smooth twilight intensity; dimensions are illustrative.
+// Illustrative galvanized rail profile, not a certified roadside safety design.
+function guardrailParts(length,low=false){
+ if(!Number.isFinite(length)||length<.5||length>12.01)return [];
+ const parts=[{kind:"beam",x:0,y:.65,z:0,w:.13,h:.30,l:length,color:"#a4aeb0"}];
+ if(!low)for(const y of [.56,.74])parts.push({kind:"rib",x:0,y,z:0,w:.18,h:.055,l:length,color:"#bcc3c2"});
+ const n=Math.max(1,Math.ceil(length/(low?4:2)));
+ for(let j=0;j<n;j++)parts.push({kind:"post",x:0,y:.35,z:-length/2+(j+.5)*length/n,w:.10,h:.70,l:.10,color:"#828d91"});
+ return parts;
+}
 function streetLampParts(h=6,arm=1.1){
  if(!Number.isFinite(h)||h<3||h>15||!Number.isFinite(arm)||arm<0||arm>2)return [];
  return [{kind:"pole",x:0,y:h/2,z:0,w:.15,h:h,l:.15,color:"#858e91"},{kind:"arm",x:0,y:h-.15,z:arm/2,w:.13,h:.13,l:Math.max(.13,arm),color:"#858e91"},{kind:"head",x:0,y:h-.20,z:arm,w:.46,h:.16,l:.62,color:"#e6d3a0"}]
@@ -87,5 +96,5 @@ function roadPattern(theme="natural",level=0,size=256){
  if(factor!==1)for(let i=0;i<img.data.length;i+=4)for(let k=0;k<3;k++)img.data[i+k]=Math.round(img.data[i+k]*factor);
  return img;
 }
-const api={treeForm,foliageMotion,headlightFootprint,vehicleShadow,streetLampParts,streetLampLevel,pixels,normalMap,canvas,babylon,treeParts,BIOMES,biomePreset,regionalTree,atmosphere,paintFinish,roadFinish,wetRoadLevel,roadPattern};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaVisuals=api;
+const api={guardrailParts,treeForm,foliageMotion,headlightFootprint,vehicleShadow,streetLampParts,streetLampLevel,pixels,normalMap,canvas,babylon,treeParts,BIOMES,biomePreset,regionalTree,atmosphere,paintFinish,roadFinish,wetRoadLevel,roadPattern};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaVisuals=api;
 })(typeof window!=="undefined"?window:globalThis);

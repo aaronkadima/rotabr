@@ -524,3 +524,8 @@ Reaplicação do plano offline sobre a base 150f84c29cc6 que integra a correçã
 ### DEV 0.94 — complemento corretivo da revisão 25: recuperação de infraestrutura OSM
 
 Revisão de infra.js identificou que a posição da última consulta era registrada antes da resposta. Se o Overpass falhasse, a distância mínima de 650 m bloquearia novas tentativas mesmo sem dados. A posição de referência é agora uma cópia da posição efetivamente consultada e só é atualizada após processamento bem-sucedido de uma resposta completa. Falhas preservam o cache anterior e permitem nova tentativa no ciclo existente de 12 s, sem requisições simultâneas. A correção não aumenta o limite de geometria nem cria infraestrutura fictícia. Validação de navegador e publicação pendentes junto da revisão 25.
+
+
+### DEV 0.94 — revisão corretiva 26: defensas metálicas cadastradas
+
+Consulta OSM limitada de vias com barrier=guard_rail. O modelo compartilhado representa viga galvanizada, nervuras e montantes esquemáticos em ambos os renderizadores. Segmentos de até 12 m; amostragem a cada 2 m rejeita segmentos a menos de 5 m do eixo modelado ou a mais de 40 m. Limites por via, zona e janela de exibição, com redução de peças em modo econômico e descarte ao sair da janela. Não cria defensas sem dados, nem altera colisões, largura da via ou normas de segurança; dimensões e perfil são ilustrativos. Testes de limites geométricos e de rejeição de defesa sobre a pista em OSM controlado. CI/publicação pendentes; workflow da revisão 25 preservado. DEV 0.95 bloqueada, PROD 0.7 preservada.
