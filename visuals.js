@@ -6,13 +6,14 @@ function random(seed){let v=seed>>>0;return ()=>{v=(Math.imul(v,1664525)+1013904
 const GROUND_PALETTES={amazon:[65,96,57],cerrado:[145,139,79],caatinga:[163,148,109],atlantic:[87,119,71],pantanal:[119,143,91],pampa:[140,151,91]};
 function pixels(kind,variant="natural",size=256){
  const rng=random(435+kind.length*71),data=new Uint8ClampedArray(size*size*4),night=variant==="night";
- const base=kind==="asphalt"?(night?[48,52,62]:[83,86,87]):kind==="grass"?((Object.hasOwn(GROUND_PALETTES,variant)?GROUND_PALETTES[variant]:null)||(night?[40,56,45]:variant==="urban"?[133,151,104]:[94,121,69])):kind==="woodland"?(night?[31,49,39]:variant==="urban"?[88,117,76]:[65,100,57]):kind==="concrete"?[163,159,149]:kind==="bark"?[103,79,58]:kind==="leaf"?[53,95,48]:variant==="urban"?[185,179,165]:night?[78,84,99]:[177,169,148];
+ const base=kind==="asphalt"?(night?[48,52,62]:[83,86,87]):kind==="roadedge"?(night?[43,46,49]:[103,102,96]):kind==="grass"?((Object.hasOwn(GROUND_PALETTES,variant)?GROUND_PALETTES[variant]:null)||(night?[40,56,45]:variant==="urban"?[133,151,104]:[94,121,69])):kind==="woodland"?(night?[31,49,39]:variant==="urban"?[88,117,76]:[65,100,57]):kind==="concrete"?[163,159,149]:kind==="bark"?[103,79,58]:kind==="leaf"?[53,95,48]:variant==="urban"?[185,179,165]:night?[78,84,99]:[177,169,148];
  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
  let n=(rng()-.5)*(kind==="asphalt"?36:kind==="grass"?49:kind==="leaf"?50:22),r=base[0]+n,g=base[1]+n,b=base[2]+n;
  const u=2*Math.PI*x/size,v=2*Math.PI*y/size;
  if(kind==="asphalt"){const coarse=6*Math.sin(4*u)*Math.sin(6*v)+4*Math.sin(11*u+7*v)+3*Math.cos(19*u-13*v);r+=coarse;g+=coarse;b+=coarse;const grain=rng();if(grain<.035)r+=27,g+=27,b+=27;else if(grain>.975)r-=20,g-=20,b-=20}
  if(kind==="grass"){const patch=10*Math.sin(3*u+2*v)*Math.cos(5*v)+5*Math.sin(13*u-9*v),soil=Math.max(0,Math.sin(2*u+v)*Math.cos(u-3*v)-.44)*22;r+=patch*.85+soil;g+=patch-soil*.35;b+=patch*.55+soil*.20}
  if(kind==="woodland"){const mass=14*Math.sin(3*u+v)*Math.cos(2*v-u)+9*Math.cos(7*u-5*v)+5*Math.sin(13*u+11*v),shadow=Math.max(0,Math.sin(5*u+2*v)*Math.sin(4*v-u)-.32)*16;r+=mass*.72-shadow;g+=mass-shadow;b+=mass*.55-shadow*.72}
+ if(kind==="roadedge"){const grain=8*Math.sin(7*u+3*v)+5*Math.cos(17*u-11*v),patch=7*Math.sin(2*u-3*v)*Math.cos(3*v);r+=grain+patch;g+=grain+patch*.8;b+=grain+patch*.55}
  if(kind==="concrete"){const mottling=5*Math.sin(3*u-4*v)+4*Math.cos(11*u+7*v);r+=mottling;g+=mottling;b+=mottling;}
  if(kind==="bark"){let stripe=Math.sin(x*Math.PI*36/size+Math.sin(y*Math.PI*4/size)*1.3)*18;r+=stripe;g+=stripe*.7;b+=stripe*.5}
  if(kind==="facade"){let u=x/size*4%1,v=y/size*4%1;if(v<.045){r-=17;g-=17;b-=17}if(u>.18&&u<.82&&v>.16&&v<.76){const border=u<.23||u>.77||v<.22||v>.69;if(border){r-=30;g-=30;b-=30}else if(night&&((Math.floor(x*4/size)+Math.floor(y*4/size)*3)%7===0)){r=174+n;g=146+n;b=86+n}else{r=72+n;g=96+n;b=106+n;if(night)r*=.55,g*=.55,b*=.65}if(Math.abs(u-.5)<.018){r+=35;g+=35;b+=35}}}
