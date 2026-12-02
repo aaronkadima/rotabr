@@ -6,6 +6,16 @@ function touchController(keys,onState=()=>{}){
  function sync(){onState([...pointers.values()]);}
  return {down(id,key){const prev=pointers.get(id);if(prev===key)return;if(prev!==undefined){pointers.delete(id);if(![...pointers.values()].includes(prev))keys.delete(prev)}pointers.set(id,key);keys.add(key);sync()},up(id){if(!pointers.has(id))return;const key=pointers.get(id);pointers.delete(id);if(![...pointers.values()].includes(key))keys.delete(key);sync()},clear(){for(const key of pointers.values())keys.delete(key);pointers.clear();sync()},snapshot(){return [...pointers.entries()]}}
 }
+function adaptiveResolution(apply){
+ let level=1.25,slow=0,fast=0;
+ return {reset(){level=1.25;slow=fast=0;apply(level)},sample(ms,enabled){
+ if(!enabled||!Number.isFinite(ms)||ms<=0||ms>250){slow=fast=0;return level}
+ if(ms>40){slow+=ms;fast=0}else if(ms<24){fast+=ms;slow=0}else{slow=fast=0}
+ if(slow>=1200&&level<2){level=Math.min(2,level+.25);slow=fast=0;apply(level)}
+ else if(fast>=4000&&level>1.25){level=Math.max(1.25,level-.25);slow=fast=0;apply(level)}
+ return level
+ }}
+}
 function mount(opts){
  const $=id=>document.getElementById(id),buttons=[...document.querySelectorAll("#touch [data-key]")],touch=touchController(opts.keys,held=>buttons.forEach(b=>b.classList.toggle("held",held.includes(b.dataset.key))));
  const isMobile=()=>matchMedia("(pointer:coarse)").matches||innerWidth<760;let mobile=isMobile(),landscape=innerWidth>innerHeight,quality="auto";const captured=new Map();
@@ -32,5 +42,5 @@ function mount(opts){
  applyQuality();update();
  return {clear,update,closeSettings:()=>close("settingsDialog"),blocked:()=>dialogs.some(id=>$(id).open),economy,snapshot:()=>({mobile,quality,economy:economy(),pointers:touch.snapshot(),settings:$("settingsDialog").open})}
 }
-const api={touchController,mount};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaMobileUI=api;
+const api={touchController,adaptiveResolution,mount};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaMobileUI=api;
 })(typeof window!=="undefined"?window:globalThis);
