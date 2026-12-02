@@ -278,9 +278,11 @@ body.economy #rain{animation-duration:.65s}body.economy #digitalDash{box-shadow:
  #digitalDash #dashRoad{letter-spacing:0}
 }
 @media(pointer:coarse) and (orientation:landscape) and (min-width:800px) and (max-height:460px){
- #cockpitArt:not([data-vehicle="moto"]) #cpRearUnit{transform:translate(-405px,54px)}
  #cockpitArt:not([data-vehicle="moto"]) #cpRearStem{visibility:hidden}
- #digitalDash .dash-trip #dashArrival{grid-column:auto}
+ #digitalDash .dash-trip #dashArrival{grid-column:1/-1;display:block;white-space:nowrap;letter-spacing:0;min-width:0}
+ #digitalDash .dash-info{gap:2px;padding:3px 5px}
+ #digitalDash .dash-actions{gap:2px}
+ #digitalDash .dash-actions button{min-height:22px;padding:2px 4px}
  #digitalDash .dash-trip span{font-size:10px}
  #digitalDash #dashSpecific{line-height:1.15;letter-spacing:0}
 }
