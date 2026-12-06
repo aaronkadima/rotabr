@@ -553,3 +553,13 @@ A preparação dos veículos de tráfego cede o controle ao navegador entre lote
 - Medição em Chromium/SwiftShader no circuito de treino: chamadas de desenho por quadro de ~1.770 para ~1.300, já incluindo três cascatas de sombra (antes, um único mapa). Malhas ativas de 1.819 para cerca de 1.150, com colinas de horizonte e milhares de tufos de vegetação adicionados (duas chamadas de desenho por instâncias finas).
 - `realism.test.cjs` cobre câmera, paleta do céu, governador, silhuetas e texturas. O modo "Mapa 3D" (MapLibre + three.js) das rotas geográficas não foi alterado nesta versão; as melhorias valem para o cenário local Babylon.
 - Limites: modelos de veículos, edificações e vegetação continuam procedurais. Paridade visual com jogos comerciais de mundo aberto exige ativos 3D autorais (GLB com LODs e texturas PBR), o que esta entrega não inclui.
+
+## DEV 0.98 — túneis, viadutos, água, cais e armazenamento
+
+- **Túnel (circuitos de estruturas e integrado).** Antes era uma caixa cinza apoiada em campo plano. Agora atravessa um morro procedural com taludes de corte nas aproximações, emboque de concreto, muros de ala, cornija e laje de piso em toda a largura (o gramado não aparece mais dentro do túnel). As células do terreno sobre a boca ficam abertas, para a encosta não fechar a passagem.
+- **Viaduto.** Antes, uma laje fina com poucos pilares e vãos implausíveis. Agora tem aterros de aproximação com taludes 1:1,6, encontros, pilares duplos circulares a cada ~22 m (com sapata e travessa), três vigas longarinas, barreiras de concreto e corrimão. São centenas de segmentos agrupados por material em poucas chamadas de desenho.
+- **Água.** Shader próprio com ondas somadas por direção e vento, Fresnel, reflexo do céu atual, brilho especular do sol e névoa. Substitui o plano azul liso no canal da balsa, na baía do Rio e nos corpos d'água do OSM.
+- **Cais e pátio.** Muros de cais com defensas e cabeços nas bordas do canal navegável; pátio portuário com placas de concreto e juntas.
+- **Modo baía (Rio–Niterói).** O plano do mundo é água; armazéns, edificações, terminais e postes mapeados recebem plataformas de cais e não flutuam mais. Sem uma máscara terra/água confiável offline, as margens reais ainda não são reproduzidas.
+- **Iluminação.** A luz hemisférica é atenuada quando há reflexo do céu, para evitar superfícies claras "lavadas"; o chão aberto passa a ter textura em escala métrica, com tom do bioma.
+- **Armazenamento.** O saldo e as entregas salvos aparecem no painel logo ao abrir o jogo (antes mostravam R$ 0 até iniciar uma missão).

@@ -315,7 +315,12 @@ surfaceAlbedo.rgb*=mix(vec3(1.0),tint,rmScale.y);}
       const lowF = o[0](x, y) * 0.45 + o[1](x, y) * 0.35 + o[2](x, y) * 0.2,
         hi = o[3](x, y) * 0.6 + o[4](x, y) * 0.4, grain = rnd();
       let r, g, b, hgt;
-      if (kind === "asphalt") {
+      if (kind === "concrete") {
+        const slab = 128, jx = x % slab, jy = y % slab, joint = jx < 2 || jy < 2 ? -30 : 0;
+        const stain = (lowF - 0.5) * 26 + (hi - 0.5) * 10 + (grain - 0.5) * 8;
+        r = 128 + stain + joint; g = 127 + stain + joint; b = 121 + stain * 0.9 + joint;
+        hgt = 0.5 + hi * 0.2 + (joint ? -0.5 : 0);
+      } else if (kind === "asphalt") {
         const stone = grain > 0.93 ? 26 * (grain - 0.93) / 0.07 : grain < 0.05 ? -22 : 0;
         const v = (lowF - 0.5) * 18 + (hi - 0.5) * 22 + stone;
         r = base[0] + v; g = base[1] + v; b = base[2] + v * 1.05;
@@ -332,7 +337,7 @@ surfaceAlbedo.rgb*=mix(vec3(1.0),tint,rmScale.y);}
       height[i] = hgt;
     }
     const nrm = new Uint8ClampedArray(size * size * 4), H = (x, y) => height[((y + size) % size) * size + ((x + size) % size)];
-    const strength = kind === "asphalt" ? 3.2 : 2.2;
+    const strength = kind === "asphalt" ? 3.2 : kind === "concrete" ? 1.6 : 2.2;
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
       const dx = (H(x - 1, y) - H(x + 1, y)) * strength, dy = (H(x, y - 1) - H(x, y + 1)) * strength, l = Math.hypot(dx, dy, 1), k = (y * size + x) * 4;
       nrm[k] = 127.5 * (dx / l + 1); nrm[k + 1] = 127.5 * (dy / l + 1); nrm[k + 2] = 127.5 * (1 / l + 1); nrm[k + 3] = 255;
@@ -351,16 +356,26 @@ surfaceAlbedo.rgb*=mix(vec3(1.0),tint,rmScale.y);}
     };
     let n = 0;
     for (const m of scene.materials) {
-      const kind = m.name === "asphalt" ? "asphalt" : ["ground", "verge", "outer terrain"].includes(m.name) ? "grass" : null;
-      if (!kind || m.__rotaTex || !m.albedoTexture) continue;
-      const old = m.albedoTexture, oldBump = m.bumpTexture, us = old.uScale, vs = old.vScale;
+      const kind = m.name === "asphalt" ? "asphalt" : ["ground", "verge", "outer terrain"].includes(m.name) ? "grass" : ["port ground", "warehouse yard", "apron"].includes(m.name) ? "concrete" : null;
+      if (!kind || m.__rotaTex) continue;
+      let us, vs;
+      if (!m.albedoTexture) {
+        // Untextured world ground box: scale texture to its metric size (~14 m per tile).
+        const g = scene.meshes.find((x) => x.material === m && (x.name === "world ground" || kind === "concrete"));
+        if (!g) continue;
+        const e = g.getBoundingInfo().boundingBox.extendSizeWorld, tile = kind === "concrete" ? 8 : 14;
+        us = (2 * e.z) / tile / 0.42; vs = (2 * e.x) / tile / 0.42;
+        const c = m.albedoColor, base = kind === "concrete" ? [0.5, 0.5, 0.47] : [0.373, 0.467, 0.255];
+        m.albedoColor = new B.Color3(clamp(c.r / base[0], 0.6, 1.7), clamp(c.g / base[1], 0.6, 1.5), clamp(c.b / base[2], 0.6, 1.8));
+      } else { us = m.albedoTexture.uScale; vs = m.albedoTexture.vScale; }
+      const old = m.albedoTexture, oldBump = m.bumpTexture;
       if (!cache[kind]) cache[kind] = surfacePixels(kind, size);
       const a = make("rota " + kind + " albedo", cache[kind].albedo), b = make("rota " + kind + " normal", cache[kind].normal);
       const k = kind === "grass" ? 0.42 : 0.5;
       a.uScale = b.uScale = Math.max(1, us * k); a.vScale = b.vScale = Math.max(1, vs * k);
       m.albedoTexture = a; m.bumpTexture = b; b.level = kind === "asphalt" ? 0.55 : 0.4;
       m.__rotaTex = true; n++;
-      old.dispose(); oldBump?.dispose();
+      old?.dispose(); oldBump?.dispose();
     }
     return n;
   }
@@ -608,6 +623,274 @@ surfaceAlbedo.rgb*=mix(vec3(1.0),tint,rmScale.y);}
     return { count: tufts + shrubs, tufts, shrubs };
   }
 
+  /* Terrain material for embankments and hills: the seamless grass texture plus vertex tint (earth/rock on steep faces). */
+  function terrainMaterial(B, scene, low) {
+    const existing = scene.getMaterialByName("rota hill terrain");
+    if (existing) return existing;
+    const m = new B.PBRMaterial("rota hill terrain", scene), size = low ? 128 : 256, px = surfacePixels("grass", size);
+    const t = new B.DynamicTexture("rota hill albedo", { width: size, height: size }, scene, true);
+    t.getContext().putImageData(new ImageData(px.albedo, size, size), 0, 0);
+    t.update(false);
+    t.wrapU = t.wrapV = B.Texture.WRAP_ADDRESSMODE;
+    t.anisotropicFilteringLevel = 4;
+    m.albedoTexture = t; m.albedoColor = B.Color3.White(); m.roughness = 0.95; m.metallic = 0; m.environmentIntensity = 0.5;
+    try { const C = macroPlugin(B); if (C) m.__rotaMacro = new C(m, SURFACES["outer terrain"]); } catch {}
+    return m;
+  }
+  /* nu/nv: cell counts (uniform 0..1) or explicit sorted parameter arrays; skip(i,j) leaves a cell open. */
+  function gridMesh(B, scene, name, nu, nv, at, material, skip = null) {
+    const us = Array.isArray(nu) ? nu : Array.from({ length: nu + 1 }, (_, i) => i / nu),
+      vs = Array.isArray(nv) ? nv : Array.from({ length: nv + 1 }, (_, i) => i / nv), NU = us.length - 1;
+    const pos = [], col = [], uv = [], idx = [];
+    for (let j = 0; j < vs.length; j++) for (let i = 0; i < us.length; i++) {
+      const q = at(us[i], vs[j]);
+      pos.push(q.x, q.y, q.z); uv.push(q.tu ?? q.x / 6, q.tv ?? q.z / 6);
+      col.push(q.c ? q.c[0] : 1, q.c ? q.c[1] : 1, q.c ? q.c[2] : 1, 1);
+      if (i && j && !(skip && skip(i - 1, j - 1))) { const a = j * (NU + 1) + i, b = a - 1, c = a - (NU + 1), d = c - 1; idx.push(d, b, a, d, a, c); }
+    }
+    const nrm = [];
+    B.VertexData.ComputeNormals(pos, idx, nrm);
+    let up = 0;
+    for (let i = 1; i < nrm.length; i += 3) up += nrm[i];
+    if (up < 0) { for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; } for (let i = 0; i < nrm.length; i++) nrm[i] = -nrm[i]; }
+    // Tint steep faces as exposed earth/rock.
+    for (let v = 0; v < pos.length / 3; v++) {
+      const ny = Math.abs(nrm[v * 3 + 1]), steep = clamp((0.86 - ny) / 0.3, 0, 1);
+      col[v * 4] *= mix(1, 1.55, steep); col[v * 4 + 1] *= mix(1, 1.08, steep); col[v * 4 + 2] *= mix(1, 1.45, steep);
+    }
+    const vd = new B.VertexData();
+    vd.positions = pos; vd.indices = idx; vd.normals = nrm; vd.uvs = uv; vd.colors = col;
+    const mesh = new B.Mesh(name, scene);
+    vd.applyToMesh(mesh);
+    mesh.material = material;
+    mesh.receiveShadows = true;
+    return mesh;
+  }
+
+  /* Training structures: approach embankments, regularly spaced twin-column piers with caps and footings,
+   * edge girders and handrails on the viaduct; a covering hill with cut approaches, concrete headwalls and
+   * a full-width floor slab for the tunnel. ctx: {S, lanePose(s,x), roadHalf, shadow, concrete, lining, low}. */
+  function enhanceStructures(B, scene, ctx) {
+    const { S, lanePose, shadow } = ctx, rh = ctx.roadHalf, low = !!ctx.low;
+    const root = new B.TransformNode("structure detail", scene);
+    const concrete = ctx.concrete, dark = ctx.darkConcrete || concrete,
+      rail = ctx.rail || concrete, grass = terrainMaterial(B, scene, low);
+    const out = { piers: 0, embankment: 0, hill: 0 };
+    const seg = (name, w, h, l, s, x, y, m, rot = true) => {
+      const q = lanePose(s, x), o = B.MeshBuilder.CreateBox(name, { width: w, height: h, depth: l }, scene);
+      o.position.set(q.p.x, q.p.y + y, q.p.z);
+      o.rotation.set(rot ? q.pitch : 0, q.yaw, 0);
+      o.material = m; o.parent = root;
+      return o;
+    };
+    const ground = ctx.groundY ?? 0;
+    // ---------- Viaduct ----------
+    const b = S.bridge;
+    if (b) {
+      const mid = (b.deckStart + b.deckEnd) / 2, H = (s) => lanePose(s, 0).p.y - ground;
+      // Approach embankments where the road is low; trapezoidal earth fill with 1:1.6 slopes.
+      for (const side of [-1, 1]) {
+        const s0 = b.start - 4, s1 = b.end + 4, n = Math.max(8, Math.round((s1 - s0) / 2));
+        const at = (u, v) => {
+          const s = s0 + (s1 - s0) * u, h = H(s), fill = h <= 3.4 ? h : 0, top = rh + 1.25, toe = top + fill * 1.6 + 0.3;
+          const x = side * mix(top, toe, v), q = lanePose(s, x);
+          return { x: q.p.x, y: mix(ground + fill - 0.08, ground - 0.25, v) + (fill > 0.05 ? 0 : -0.6), z: q.p.z, c: [0.95, 1, 0.92] };
+        };
+        gridMesh(B, scene, "approach embankment", n, 3, at, grass).parent = root;
+        out.embankment++;
+      }
+      // Abutments where the fill gives way to the open span.
+      let prev = H(b.start);
+      for (let s = b.start; s <= b.end; s += 1) {
+        const h = H(s);
+        if ((prev <= 3.4) !== (h <= 3.4) && h > 2.5) {
+          const a = seg("viaduct abutment", 2 * rh + 3.4, h - 0.5, 1.6, s, 0, 0, concrete, false);
+          a.position.y = ground + (h - 0.5) / 2;
+        }
+        prev = h;
+      }
+      // Piers: twin round columns, cap beam and footing every ~22 m where clearance allows.
+      const colMat = concrete;
+      for (let s = b.start + 11; s < b.end - 5; s += 22) {
+        const h = H(s);
+        if (h <= 3.4 || Math.abs(s - mid) < 9) continue;
+        const q = lanePose(s, 0), colH = h - 1.75;
+        for (const x of [-rh * 0.55, rh * 0.55]) {
+          const c = lanePose(s, x).p, col = B.MeshBuilder.CreateCylinder("viaduct column", { height: colH, diameter: 1.25, tessellation: low ? 10 : 18 }, scene);
+          col.position.set(c.x, ground + colH / 2, c.z); col.material = colMat; col.parent = root;
+          const f = B.MeshBuilder.CreateBox("pier footing", { width: 2.6, height: 0.5, depth: 2.6 }, scene);
+          f.position.set(c.x, ground + 0.15, c.z); f.rotation.y = q.yaw; f.material = dark; f.parent = root;
+        }
+        const cap = B.MeshBuilder.CreateBox("pier cap", { width: 2 * rh + 0.8, height: 1.05, depth: 1.7 }, scene);
+        cap.position.set(q.p.x, ground + colH + 0.45, q.p.z); cap.rotation.y = q.yaw; cap.material = concrete; cap.parent = root;
+        out.piers++;
+      }
+      // Edge girders and fascia under the deck, metal handrail over the parapets.
+      for (let s = b.start + 2; s < b.end; s += 4) {
+        const h = H(s);
+        if (h < 2.2) continue;
+        for (const x of [-(rh - 0.25), 0, rh - 0.25]) seg("viaduct girder", x ? 0.55 : 0.7, 1.05, 4.08, s, x, -1.02, dark);
+        for (const side of [-1, 1]) seg("viaduct handrail", 0.09, 0.09, 4.08, s, side * (rh + 0.35), 1.02, rail);
+      }
+    }
+    // ---------- Tunnel ----------
+    const t = S.tunnel;
+    if (t) {
+      const L = (t.end - t.start) / 2, mid = (t.start + t.end) / 2, hw = t.halfWidth, cl = t.clearance, ext = 75, W = 115;
+      // Floor slab between road edge and lining (no grass showing inside).
+      for (let s = t.start; s < t.end; s += 4) seg("tunnel floor", 2 * hw + 0.4, 0.12, 4.05, s + 2, 0, -0.05, dark);
+      const noise = (a, b2) => Math.sin(a * 0.09 + b2 * 0.05) * 0.5 + Math.sin(a * 0.031 - b2 * 0.12 + 1.3) * 0.35 + Math.sin(a * 0.21 + b2 * 0.17) * 0.15;
+      const step = low ? 6 : 3, topH = cl + 5.2, us = [], vs = [];
+      for (let u = -L - ext; u <= L + ext + 1e-6; u += step) us.push(u);
+      us.push(-L, L, -L - 1.4, L + 1.4);
+      us.sort((a, b) => a - b);
+      for (let v = -W; v <= W + 1e-6; v += low ? 6 : 3) vs.push(v);
+      vs.push(-(hw + 1.5), hw + 1.5);
+      vs.sort((a, b) => a - b);
+      const shoulder = (av) => topH + Math.max(0, av - (hw + 10)) * 0.9;
+      const height = (u, v) => {
+        const av = Math.abs(v), au = Math.abs(u);
+        const dome = cl + 1.6 + 17 * Math.pow(clamp(1 - av / W, 0, 1), 0.75) + 3 * noise(u, v);
+        const edge = smooth(0, 38, W - av) * smooth(0, 45, L + ext - au);
+        if (au <= L) return { h: Math.min(dome * edge, shoulder(av) + (L - au) * 0.75), edge };
+        const d = au - L, cut = av < hw + 1.5 ? 0 : smooth(hw + 1.5, hw + 11 + d * 0.15, av);
+        return { h: Math.min(dome, shoulder(av)) * edge * Math.exp(-d / 42) * cut - (1 - cut) * 0.6, edge };
+      };
+      const at = (u, v) => {
+        const s = mid + u, q = lanePose(clamp(s, t.start - ext, t.end + ext), v), r = height(u, v);
+        const shade = 0.88 + 0.12 * noise(v * 1.7, u * 1.3);
+        return { x: q.p.x, y: q.p.y + r.h - 0.32 * (1 - r.edge), z: q.p.z, c: [shade, shade * 1.02, shade * 0.95] };
+      };
+      // Leave the portal openings clear: no cell over the carriageway between the portal plane and the headwall front.
+      const skip = (i, j) => {
+        const u0 = us[i], u1 = us[i + 1], v0 = vs[j], v1 = vs[j + 1];
+        const corridor = Math.max(Math.abs(v0), Math.abs(v1)) <= hw + 1.5 + 1e-6 || (v0 < 0 && v1 > 0);
+        return corridor && Math.min(Math.abs(u0), Math.abs(u1)) >= L - 1e-6 && Math.max(Math.abs(u0), Math.abs(u1)) <= L + 1.4 + 1e-6;
+      };
+      const hill = gridMesh(B, scene, "tunnel hill", us, vs, at, grass, skip);
+      hill.parent = root;
+      out.hill = 1;
+      // Concrete headwalls and wing walls framing each portal.
+      for (const [s, dir] of [[t.start, -1], [t.end, 1]]) {
+        const sw = s + dir * 0.7, topH = cl + 5.2;
+        seg("portal headwall", 2 * hw + 2.6, topH - cl - 1, 1.3, sw, 0, cl + 1 + (topH - cl - 1) / 2, concrete, false);
+        for (const side of [-1, 1]) {
+          seg("portal wing wall", 9, topH, 1.3, sw, side * (hw + 1.3 + 4.5), topH / 2 - 0.2, concrete, false);
+          seg("portal wing wall", 1.2, topH * 0.8, 10, s + dir * 5.5, side * (hw + 1.1), topH * 0.4 - 0.2, concrete, false);
+        }
+        seg("portal cornice", 2 * hw + 20.6, 0.45, 1.7, sw, 0, topH + 0.15, dark, false);
+      }
+    }
+    // Merge by material: hundreds of segments become a handful of draw calls.
+    const merged = atOrigin(B, root, () => batchChildren(B, root, null));
+    for (const m of root.getChildMeshes(false)) {
+      m.receiveShadows = true;
+      if (shadow && !/hill|embankment|floor/.test(m.name)) shadow.addShadowCaster(m, false);
+      m.freezeWorldMatrix();
+    }
+    out.merged = merged;
+    return out;
+  }
+
+  const WATER_VERTEX = `precision highp float;
+attribute vec3 position;
+uniform mat4 world,viewProjection;
+varying vec3 vW;
+void main(){vec4 w=world*vec4(position,1.0);vW=w.xyz;gl_Position=viewProjection*w;}`;
+  const WATER_FRAGMENT = `precision highp float;
+varying vec3 vW;
+uniform vec3 cam,sunDir,sunCol,zenith,horizon,deep,fogCol;
+uniform float time,wind,fogDensity,daylight;
+vec2 wave(vec2 p,vec2 d,float f,float a,float s){float ph=dot(p,d)*f+time*s;return d*cos(ph)*a*f;}
+void main(){
+ vec2 p=vW.xz;float w=0.4+wind*0.03;
+ vec2 g=wave(p,normalize(vec2(1.0,0.3)),0.21,0.30*w,1.3)+wave(p,normalize(vec2(-0.4,1.0)),0.37,0.17*w,1.9)
+  +wave(p,normalize(vec2(0.7,-0.8)),0.9,0.06*w,2.7)+wave(p,normalize(vec2(-1.0,-0.2)),2.1,0.02*w,4.1)
+  +wave(p,normalize(vec2(0.2,1.0)),4.7,0.008*w,6.3);
+ vec3 n=normalize(vec3(-g.x,1.0,-g.y));
+ vec3 v=normalize(cam-vW);
+ float fres=0.02+0.98*pow(1.0-max(dot(n,v),0.0),5.0);
+ vec3 r=reflect(-v,n);r.y=abs(r.y);
+ vec3 sky=mix(horizon,zenith,pow(clamp(r.y,0.0,1.0),0.42));
+ vec3 h=normalize(sunDir+v);float spec=pow(max(dot(n,h),0.0),420.0)*60.0+pow(max(dot(n,h),0.0),60.0)*0.6;
+ vec3 body=deep*(0.35+0.65*daylight)*(0.75+0.25*n.y);
+ vec3 col=mix(body,sky,fres)+sunCol*spec*daylight;
+ float d=length(cam-vW);float f=exp(-pow(d*fogDensity,2.0));
+ gl_FragColor=vec4(mix(fogCol,col,f),1.0);
+}`;
+  function waterMaterial(B, scene) {
+    B.Effect.ShadersStore.rotaWaterVertexShader = WATER_VERTEX;
+    B.Effect.ShadersStore.rotaWaterFragmentShader = WATER_FRAGMENT;
+    const m = new B.ShaderMaterial("rota water", scene, { vertex: "rotaWater", fragment: "rotaWater" }, {
+      attributes: ["position"],
+      uniforms: ["world", "viewProjection", "cam", "sunDir", "sunCol", "zenith", "horizon", "deep", "fogCol", "time", "wind", "fogDensity", "daylight"],
+    });
+    m.backFaceCulling = false;
+    m.setColor3("deep", new B.Color3(0.012, 0.055, 0.07));
+    return m;
+  }
+  /* Concrete quay walls with fenders and bollards wherever a land slab meets the navigable canal. */
+  function buildQuays(B, scene, shadow) {
+    const canal = scene.getMeshByName("canal navegável");
+    if (!canal) return 0;
+    canal.computeWorldMatrix(true);
+    canal.refreshBoundingInfo();
+    const cb = canal.getBoundingInfo().boundingBox, root = new B.TransformNode("quay detail", scene);
+    const wallM = new B.PBRMaterial("quay concrete", scene), fender = new B.PBRMaterial("quay fender", scene), steel = new B.PBRMaterial("quay bollard", scene);
+    wallM.albedoColor = B.Color3.FromHexString("#77756e"); wallM.roughness = 0.9; wallM.metallic = 0;
+    fender.albedoColor = B.Color3.FromHexString("#1d1f20"); fender.roughness = 0.85; fender.metallic = 0;
+    steel.albedoColor = B.Color3.FromHexString("#c9b23a"); steel.roughness = 0.5; steel.metallic = 0.4;
+    let n = 0;
+    const box = (w, h, d, x, y, z, m) => { const o = B.MeshBuilder.CreateBox("quay part", { width: w, height: h, depth: d }, scene); o.position.set(x, y, z); o.material = m; o.parent = root; return o; };
+    const w = cb.extendSizeWorld.x * 2, cx = cb.centerWorld.x, top = -0.1, bottom = cb.minimumWorld.y - 1.5;
+    for (const [z, dir] of [[cb.minimumWorld.z, -1], [cb.maximumWorld.z, 1]]) {
+      box(w, top - bottom, 1.2, cx, (top + bottom) / 2, z + dir * 0.6, wallM);
+      box(w, 0.25, 1.5, cx, top + 0.05, z + dir * 0.75, wallM);
+      for (let x = cx - w / 2 + 6; x < cx + w / 2 - 4; x += 12) {
+        if (Math.abs(x) < 8) continue; // keep the ramp/vehicle lane clear
+        box(0.5, 1.6, 0.35, x, top - 0.9, z - dir * 0.18, fender);
+        const b2 = B.MeshBuilder.CreateCylinder("quay part", { height: 0.55, diameterTop: 0.32, diameterBottom: 0.42, tessellation: 10 }, scene);
+        b2.position.set(x + 3, top + 0.42, z + dir * 1.0); b2.material = steel; b2.parent = root;
+      }
+      n++;
+    }
+    atOrigin(B, root, () => batchChildren(B, root, null));
+    for (const m of root.getChildMeshes(false)) { m.receiveShadows = true; shadow?.addShadowCaster(m, false); m.freezeWorldMatrix(); }
+    return n;
+  }
+
+  /* Sea-mode land pads: when the whole world plane is water (bay crossing), mapped land objects
+   * (warehouses, buildings, terminals, lamps) get a quay-edged ground pad instead of floating. */
+  function landPads(B, scene) {
+    const pad = B.MeshBuilder.CreateBox("land pad", { size: 1 }, scene), seen = new WeakSet(), mats = [];
+    const m = new B.PBRMaterial("land pad", scene);
+    m.albedoColor = B.Color3.FromHexString("#7f7d75"); m.roughness = 0.92; m.metallic = 0;
+    try { const C = macroPlugin(B); if (C) m.__rotaMacro = new C(m, SURFACES.shoulder); } catch {}
+    pad.material = m; pad.receiveShadows = true; pad.isPickable = false; pad.setEnabled(false);
+    const pattern = /^(OSM (warehouse body|building|terminal illustrative base|streetlamp pole)|osm facade)/;
+    return function scan(waterY) {
+      let added = 0;
+      for (const o of scene.meshes) {
+        if (seen.has(o) || !pattern.test(o.name) || !o.isEnabled()) continue;
+        seen.add(o);
+        o.computeWorldMatrix(true); o.refreshBoundingInfo();
+        const bb = o.getBoundingInfo().boundingBox, e = bb.extendSizeWorld;
+        if (e.x > 150 || e.z > 150) continue;
+        const top = Math.max(waterY + 0.6, bb.minimumWorld.y - 0.06), bottom = waterY - 3, grow = o.name.includes("streetlamp") ? 6 : 14;
+        const mtx = B.Matrix.Compose(new B.Vector3(2 * e.x + grow, top - bottom, 2 * e.z + grow), B.Quaternion.Identity(), new B.Vector3(bb.centerWorld.x, (top + bottom) / 2, bb.centerWorld.z));
+        for (let k = 0; k < 16; k++) mats.push(mtx.m[k]);
+        added++;
+      }
+      if (added) {
+        pad.setEnabled(true);
+        pad.thinInstanceSetBuffer("matrix", new Float32Array(mats), 16, false);
+        pad.thinInstanceRefreshBoundingInfo(false);
+        pad.alwaysSelectAsActiveMesh = true;
+      }
+      return mats.length / 16;
+    };
+  }
+
   /* Babylon wiring: post-processing, sky, sky-lit reflections, per-frame atmosphere. */
   function setup(B, scene, camera, sun, ambient, options = {}) {
     const engine = scene.getEngine(),
@@ -670,6 +953,19 @@ surfaceAlbedo.rgb*=mix(vec3(1.0),tint,rmScale.y);}
     } catch (e) { stats.errors.push("probe: " + e.message); }
     let hills = null;
     try { if (options.hills !== false) { hills = createHills(B, scene, prof.tier !== "full", options.groundY || 0); stats.hills = true; } } catch (e) { stats.errors.push("hills: " + e.message); }
+    let water = null;
+    const waterMeshes = new Set();
+    function adoptWater() {
+      for (const m of scene.meshes) {
+        if (waterMeshes.has(m) || !m.material || !/^(water|mapped water)$/.test(m.material.name)) continue;
+        try { water = water || waterMaterial(B, scene); m.material = water; waterMeshes.add(m); } catch (e) { stats.errors.push("water: " + e.message); return; }
+      }
+      if (water) for (const r of scene.meshes) if (r.name === "water ripple") r.setEnabled(false);
+      stats.water = waterMeshes.size;
+    }
+    adoptWater();
+    const padScan = options.sea ? landPads(B, scene) : null;
+    try { stats.quays = buildQuays(B, scene, shadowGen); } catch (e) { stats.errors.push("quays: " + e.message); }
     stats.tier = prof.tier;
     try { stats.textures = applySurfaceTextures(B, scene, prof.tier !== "full"); } catch (e) { stats.errors.push("textures: " + e.message); }
     stats.surfaces = enhanceSurfaces(B, scene);
@@ -699,6 +995,26 @@ surfaceAlbedo.rgb*=mix(vec3(1.0),tint,rmScale.y);}
       const hz = palette.horizon;
       scene.fogColor.set(hz[0] * 0.95, hz[1] * 0.97, hz[2]);
       scene.clearColor.set(hz[0], hz[1], hz[2], 1);
+      if (frame % 120 === 5) adoptWater();
+      if (padScan && frame % 90 === 7) {
+        const g = scene.getMeshByName("world ground");
+        stats.landPads = padScan(g ? g.getBoundingInfo().boundingBox.maximumWorld.y : -1);
+      }
+      if (water) {
+        const d = info.sunDirection;
+        water.setVector3("cam", camera.position);
+        water.setVector3("sunDir", new B.Vector3(-d.x, -d.y, -d.z).normalize());
+        water.setColor3("sunCol", B.Color3.FromArray(palette.sun));
+        water.setColor3("zenith", B.Color3.FromArray(palette.zenith));
+        water.setColor3("horizon", B.Color3.FromArray(palette.horizon));
+        water.setColor3("fogCol", scene.fogColor);
+        water.setFloat("fogDensity", scene.fogDensity);
+        water.setFloat("time", clock);
+        water.setFloat("wind", info.wind || 8);
+        water.setFloat("daylight", Math.max(0.08, palette.day));
+      }
+      // The sky probe already supplies image-based ambient; damp the hemispheric fill to avoid washed-out pale surfaces.
+      if (ambient && scene.environmentTexture) ambient.intensity *= 0.6;
       if (ambient) {
         ambient.diffuse.set(mix(0.75, palette.zenith[0] * 2.2 + 0.35, 0.5), mix(0.8, palette.zenith[1] * 1.6 + 0.4, 0.5), mix(0.9, palette.zenith[2] * 1.1 + 0.45, 0.5));
         const g = info.groundColor || [0.3, 0.35, 0.24];
@@ -754,7 +1070,7 @@ surfaceAlbedo.rgb*=mix(vec3(1.0),tint,rmScale.y);}
     };
   }
 
-  const api = { createHills, scatterVegetation, governStep, optimizeModel, batchChildren, carSections, surfacePixels, profile, skyPalette, chaseStep, wrap, setup, createShadows, crown, optimizeVehicle, enhanceSurfaces };
+  const api = { enhanceStructures, terrainMaterial, createHills, scatterVegetation, governStep, optimizeModel, batchChildren, carSections, surfacePixels, profile, skyPalette, chaseStep, wrap, setup, createShadows, crown, optimizeVehicle, enhanceSurfaces };
   if (typeof module === "object" && module.exports) module.exports = api;
   root.RotaRealism = api;
 })(typeof window !== "undefined" ? window : globalThis);
