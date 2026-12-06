@@ -535,3 +535,21 @@ Resolução Babylon adaptativa no modo automático mobile durante condução loc
 
 ## DEV 0.96 — carregamento progressivo
 A preparação dos veículos de tráfego cede o controle ao navegador entre lotes de dois veículos no modo econômico e quatro no completo, com progresso no painel de carregamento. A missão só é ativada após todos os veículos serem preparados, preservando posições, regras e colisões iniciais. Não altera a geometria OSM nem cria vias; os cenários de treinamento continuam sintéticos. Inspecionar início de missão em retrato e paisagem, treinamento com tráfego e travessia marítima sem tráfego. A construção do terreno e o download de recursos ainda não são progressivos; ganhos de responsividade precisam de medição em dispositivos físicos.
+
+## DEV 0.97 — realismo visual, câmera e fluidez
+
+- **Correção crítica de iluminação.** O asfalto, os acostamentos, o gramado, o terreno externo e as faixas eram gerados com triângulos em ordem invertida; as normais apontavam para baixo e essas superfícies ficavam pretas sob o sol (o `backFaceCulling=false` escondia o erro). A ordem dos índices foi corrigida em `game.js`.
+- **`realism.js` (novo).** Camada de renderização carregada antes de `game.js`, sem dependências externas:
+  - pipeline cinematográfico Babylon (tone mapping ACES, contraste, vinheta, bloom nas lanternas e postes, FXAA + MSAA 4× em WebGL2, nitidez e granulação sutis) com adaptação de exposição para noite e túneis;
+  - céu atmosférico procedural (gradiente zênite/horizonte, disco e halo solar, hora dourada, nuvens fbm animadas, estrelas), névoa e luz ambiente coerentes com o horizonte;
+  - reflexos da pintura e do vidro a partir do próprio céu (sonda de reflexão), em vez do HDR de estúdio;
+  - sombras em cascata (3 cascatas, 2048 px, PCF) acompanhando a câmera; árvores passam a projetar sombra; fallback ortográfico ajustado em WebGL1/econômico;
+  - texturas procedurais contínuas (ruído fbm periódico) para grama e asfalto e variação macro em espaço de mundo via plugin de material, eliminando o padrão quadriculado;
+  - copas de árvore suaves e irregulares com oclusão embutida por vértice; colinas distantes no horizonte e tufos de capim e arbustos nas margens (instâncias finas, com exclusão perto de cruzamentos, pedágios e ramais);
+  - silhuetas coerentes para hatch, picape e van (vidro dentro da linha de ombro, teto assentado sobre o vidro, sem colunas atravessando o teto, piscas apoiados na carroceria); placas com verso metálico em vez de texto espelhado;
+  - câmera de perseguição com mola amortecida (atraso de guinada nas curvas, afastamento e FOV crescentes com a velocidade, olhar à frente, folga sobre o terreno e teto de túnel, vibração sutil em alta velocidade), órbita com arraste do mouse que volta sozinha e zoom pela roda;
+  - agrupamento de peças por material em veículos e modelos de vida urbana (~70 → ~20 chamadas por carro) e desativação da seleção por ponteiro a cada quadro;
+  - governador adaptativo: se o quadro médio passar de 24 ms por 2,5 s, reduz MSAA/nitidez/granulação, depois bloom e atualização de sombras, por fim a resolução; restaura após 14 s estáveis. `?quality=locked` desativa o governador para inspeção.
+- Medição em Chromium/SwiftShader no circuito de treino: chamadas de desenho por quadro de ~1.770 para ~1.300, já incluindo três cascatas de sombra (antes, um único mapa). Malhas ativas de 1.819 para cerca de 1.150, com colinas de horizonte e milhares de tufos de vegetação adicionados (duas chamadas de desenho por instâncias finas).
+- `realism.test.cjs` cobre câmera, paleta do céu, governador, silhuetas e texturas. O modo "Mapa 3D" (MapLibre + three.js) das rotas geográficas não foi alterado nesta versão; as melhorias valem para o cenário local Babylon.
+- Limites: modelos de veículos, edificações e vegetação continuam procedurais. Paridade visual com jogos comerciais de mundo aberto exige ativos 3D autorais (GLB com LODs e texturas PBR), o que esta entrega não inclui.
