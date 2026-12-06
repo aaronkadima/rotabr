@@ -39,7 +39,7 @@ jobs:
       - name: Checkout development
         uses: actions/checkout@v4
         with:
-          ref: 6d3f8bf3b4e08f72f6a71d48412db38b0bc3d3c7
+          ref: c32351c90500b296ce5720211fef4e2940af2f2d
           path: development
       - uses: actions/setup-node@v4
         with:
@@ -55,7 +55,7 @@ jobs:
         run: |
           mkdir -p site/dev
           cp production/{index.html,style.css,game.js,infra.js,road.js} site/
-          cp development/{index.html,style.css,game.js,infra.js,road.js,rules.js,context.js,geomap.js,routing.js,life.js,clearance.js,transit.js,cockpit.js,mirrors.js,services.js,vehicle-ui.js,visuals.js,marine.js,custom-route.js,atlas.js,mobile-ui.js,career.js,explore.js,fleet.js,company.js,journey.js,models.js,audio.js,mobility.js,driver.js,staff.js,incidents.js,dynamics.js} site/dev/
+          cp development/{index.html,style.css,game.js,infra.js,road.js,rules.js,context.js,geomap.js,routing.js,life.js,clearance.js,transit.js,cockpit.js,mirrors.js,services.js,vehicle-ui.js,visuals.js,marine.js,custom-route.js,atlas.js,mobile-ui.js,career.js,explore.js,fleet.js,company.js,journey.js,models.js,audio.js,mobility.js,driver.js,staff.js,incidents.js,dynamics.js,realism.js} site/dev/
           touch site/.nojekyll
       - name: Restore validated geographic route cache
         uses: actions/cache@v4
@@ -141,6 +141,8 @@ jobs:
           node --check site/dev/dynamics.js
           node development/dynamics.test.cjs
           node development/rules.test.cjs
+          node --check site/dev/realism.js
+          node development/realism.test.cjs
       - name: Stamp exact build and version local browser assets
         id: build_stamp
         run: |
