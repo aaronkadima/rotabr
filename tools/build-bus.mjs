@@ -1,0 +1,13 @@
+import {NodeIO} from '@gltf-transform/core';
+import {ALL_EXTENSIONS} from '@gltf-transform/extensions';
+import {prune, dedup, textureCompress, flatten, weld, join} from '@gltf-transform/functions';
+import sharp from 'sharp';import {mat4, vec3} from 'gl-matrix';
+const [src,out,flip]=process.argv.slice(2);const io=new NodeIO().registerExtensions(ALL_EXTENSIONS);const doc=await io.read(src);const root=doc.getRoot(),scene=root.listScenes()[0];
+await doc.transform(flatten());
+const bb=()=>{let mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9];for(const n of root.listNodes()){const m=n.getMesh();if(!m)continue;const w=n.getWorldMatrix();for(const p of m.listPrimitives()){const a=p.getAttribute('POSITION'),v=[0,0,0];for(let i=0;i<a.getCount();i++){a.getElement(i,v);const t=vec3.transformMat4([0,0,0],v,w);for(let k=0;k<3;k++){mn[k]=Math.min(mn[k],t[k]);mx[k]=Math.max(mx[k],t[k])}}}}return [mn,mx]};
+let [mn,mx]=bb();const top=doc.createNode('vehicle');for(const c of scene.listChildren()){scene.removeChild(c);top.addChild(c)}scene.addChild(top);
+let r=mat4.create();if(mx[0]-mn[0]>mx[2]-mn[2])mat4.fromYRotation(r,Math.PI/2);if(flip==='1')mat4.multiply(r,mat4.fromYRotation(mat4.create(),Math.PI),r);top.setMatrix(r);
+[mn,mx]=bb();const h=mx[1]-mn[1],len=Math.max(mx[0]-mn[0],mx[2]-mn[2]);
+const sc=11.7/len,S=mat4.fromScaling(mat4.create(),[sc,sc,sc]);const off=mat4.fromTranslation(mat4.create(),[-(mn[0]+mx[0])/2,-mn[1],-(mn[2]+mx[2])/2]);top.setMatrix(mat4.multiply(mat4.create(),S,mat4.multiply(mat4.create(),off,top.getMatrix())));
+await doc.transform(prune(),dedup(),weld(),textureCompress({encoder:sharp,targetFormat:'webp',resize:[1024,1024],quality:82}));
+await io.write(out,doc);[mn,mx]=bb();console.log('bus',(mx[0]-mn[0]).toFixed(2),(mx[1]-mn[1]).toFixed(2),(mx[2]-mn[2]).toFixed(2));

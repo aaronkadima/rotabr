@@ -286,3 +286,15 @@ body.economy #rain{animation-duration:.65s}body.economy #digitalDash{box-shadow:
  #digitalDash .dash-trip span{font-size:10px}
  #digitalDash #dashSpecific{line-height:1.15;letter-spacing:0}
 }
+
+/* DEV 0.99 integrated cockpit: full-width curved dashboard display replaces the bottom band; wheel in front. */
+body:has(#cockpit:not([hidden])) #cockpit{z-index:6;bottom:0}
+#cockpitArt .cp-lower{display:none}
+#cockpitArt{transition:transform .25s ease-out;will-change:transform}
+body:has(#cockpit:not([hidden])) #digitalDash{left:0;right:0;border-radius:34px 34px 0 0/22px 22px 0 0;border:1px solid #3d6f86;border-bottom:0;background:radial-gradient(120% 140% at 50% 0%,#132634 0%,#081119 55%,#03070b 100%);box-shadow:0 -10px 34px #000c,inset 0 1px 0 #7fdcff66,inset 0 0 48px #2fbfff18,inset 0 -30px 40px #000a;transform:perspective(1300px) rotateX(7deg);transform-origin:50% 100%;height:calc(var(--dash-height) + 18px)}
+body:has(#cockpit:not([hidden])) #digitalDash::before{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;background:linear-gradient(103deg,transparent 22%,#ffffff0e 34%,transparent 46%),linear-gradient(180deg,#ffffff12,transparent 18%);z-index:3}
+body:has(#cockpit:not([hidden])) #digitalDash::after{content:"";position:absolute;left:4%;right:4%;top:0;height:2px;pointer-events:none;background:linear-gradient(90deg,transparent,#5fd3ff,#9ff0d6,#5fd3ff,transparent);opacity:.75;z-index:3}
+body:has(#cockpit:not([hidden])) #digitalDash > *{background:transparent!important;border-color:#1f3d4d!important}
+body:has(#cockpit:not([hidden])) #kmh{text-shadow:0 0 18px #5fd3ff66}
+body:has(#cockpit:not([hidden])) #map{filter:saturate(.85) brightness(.9) contrast(1.05);border-radius:10px}
+.model-credits{font-size:12px;opacity:.85;margin-top:6px;flex-basis:100%}.model-credits a{color:#7fd6ff}

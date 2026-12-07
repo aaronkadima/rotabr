@@ -667,6 +667,67 @@ surfaceAlbedo.rgb*=mix(vec3(1.0),tint,rmScale.y);}
     return mesh;
   }
 
+  /* Covering hill with cut approaches, headwalls, wing walls and cornice for any tunnel range.
+   * t: {start, end, halfWidth, clearance}; pose(s, x) -> {p:{x,y,z}}. Used by the training circuits and OSM tunnels. */
+  function tunnelEnvelope(B, scene, t, lanePose, o) {
+    const root = o.root, concrete = o.concrete, dark = o.dark || concrete, grass = o.grass || terrainMaterial(B, scene, o.low), low = !!o.low;
+    const seg = (name, w, h, l, s, x, y, m) => {
+      const q = lanePose(s, x), b = B.MeshBuilder.CreateBox(name, { width: w, height: h, depth: l }, scene);
+      b.position.set(q.p.x, q.p.y + y, q.p.z); b.rotation.y = q.yaw ?? 0; b.material = m; b.parent = root;
+      return b;
+    };
+    const L = (t.end - t.start) / 2, mid = (t.start + t.end) / 2, hw = t.halfWidth, cl = t.clearance, ext = Math.min(75, 30 + L), W = o.width || 115;
+    if (o.floor) for (let s = t.start; s < t.end; s += 4) seg("tunnel floor", 2 * hw + 0.4, 0.12, 4.05, s + 2, 0, -0.05, dark);
+    const noise = (a, b2) => Math.sin(a * 0.09 + b2 * 0.05) * 0.5 + Math.sin(a * 0.031 - b2 * 0.12 + 1.3) * 0.35 + Math.sin(a * 0.21 + b2 * 0.17) * 0.15;
+    const step = low ? 6 : 3, topH = cl + 5.2, us = [], vs = [];
+    for (let u = -L - ext; u <= L + ext + 1e-6; u += step) us.push(u);
+    us.push(-L, L, -L - 1.4, L + 1.4);
+    us.sort((a, b) => a - b);
+    for (let v = -W; v <= W + 1e-6; v += low ? 6 : 3) vs.push(v);
+    vs.push(-(hw + 1.5), hw + 1.5);
+    vs.sort((a, b) => a - b);
+    const shoulder = (av) => topH + Math.max(0, av - (hw + 10)) * 0.9;
+    const height = (u, v) => {
+      const av = Math.abs(v), au = Math.abs(u);
+      const dome = cl + 1.6 + 17 * Math.pow(clamp(1 - av / W, 0, 1), 0.75) + 3 * noise(u, v);
+      const edge = smooth(0, 38, W - av) * smooth(0, 45, L + ext - au);
+      if (au <= L) return { h: Math.min(dome * edge, shoulder(av) + (L - au) * 0.75), edge };
+      const d = au - L, cut = av < hw + 1.5 ? 0 : smooth(hw + 1.5, hw + 11 + d * 0.15, av);
+      return { h: Math.min(dome, shoulder(av)) * edge * Math.exp(-d / 42) * cut - (1 - cut) * 0.6, edge };
+    };
+    const at = (u, v) => {
+      const s = mid + u, q = lanePose(s, v), r = height(u, v), shade = 0.88 + 0.12 * noise(v * 1.7, u * 1.3);
+      return { x: q.p.x, y: q.p.y + r.h - 0.32 * (1 - r.edge), z: q.p.z, c: [shade, shade * 1.02, shade * 0.95] };
+    };
+    const skip = (i, j) => {
+      const u0 = us[i], u1 = us[i + 1], v0 = vs[j], v1 = vs[j + 1];
+      const corridor = Math.max(Math.abs(v0), Math.abs(v1)) <= hw + 1.5 + 1e-6 || (v0 < 0 && v1 > 0);
+      return corridor && Math.min(Math.abs(u0), Math.abs(u1)) >= L - 1e-6 && Math.max(Math.abs(u0), Math.abs(u1)) <= L + 1.4 + 1e-6;
+    };
+    const hill = gridMesh(B, scene, "tunnel hill", us, vs, at, grass, skip);
+    hill.parent = root;
+    for (const [s, dir] of [[t.start, -1], [t.end, 1]]) {
+      const sw = s + dir * 0.7;
+      seg("portal headwall", 2 * hw + 2.6, topH - cl - 1, 1.3, sw, 0, cl + 1 + (topH - cl - 1) / 2, concrete);
+      for (const side of [-1, 1]) {
+        seg("portal wing wall", 9, topH, 1.3, sw, side * (hw + 1.3 + 4.5), topH / 2 - 0.2, concrete);
+        seg("portal wing wall", 1.2, topH * 0.8, 10, s + dir * 5.5, side * (hw + 1.1), topH * 0.4 - 0.2, concrete);
+      }
+      seg("portal cornice", 2 * hw + 20.6, 0.45, 1.7, sw, 0, topH + 0.15, dark);
+    }
+    return hill;
+  }
+  /* OSM tunnels: envelope built into a chunk bucket and merged by material. pose(s,x) like lanePose. */
+  function mappedTunnelEnvelope(B, scene, t, pose, opts = {}) {
+    const root = new B.TransformNode("osm tunnel envelope", scene);
+    const concrete = scene.getMaterialByName("mapped tunnel concrete") || new B.PBRMaterial("mapped tunnel concrete", scene);
+    tunnelEnvelope(B, scene, t, pose, { root, concrete, low: opts.low, width: 95 });
+    atOrigin(B, root, () => batchChildren(B, root, null));
+    const meshes = root.getChildMeshes(false);
+    for (const m of meshes) { m.receiveShadows = true; m.isPickable = false; }
+    return { root, meshes };
+  }
+
   /* Training structures: approach embankments, regularly spaced twin-column piers with caps and footings,
    * edge girders and handrails on the viaduct; a covering hill with cut approaches, concrete headwalls and
    * a full-width floor slab for the tunnel. ctx: {S, lanePose(s,x), roadHalf, shadow, concrete, lining, low}. */
@@ -734,53 +795,7 @@ surfaceAlbedo.rgb*=mix(vec3(1.0),tint,rmScale.y);}
       }
     }
     // ---------- Tunnel ----------
-    const t = S.tunnel;
-    if (t) {
-      const L = (t.end - t.start) / 2, mid = (t.start + t.end) / 2, hw = t.halfWidth, cl = t.clearance, ext = 75, W = 115;
-      // Floor slab between road edge and lining (no grass showing inside).
-      for (let s = t.start; s < t.end; s += 4) seg("tunnel floor", 2 * hw + 0.4, 0.12, 4.05, s + 2, 0, -0.05, dark);
-      const noise = (a, b2) => Math.sin(a * 0.09 + b2 * 0.05) * 0.5 + Math.sin(a * 0.031 - b2 * 0.12 + 1.3) * 0.35 + Math.sin(a * 0.21 + b2 * 0.17) * 0.15;
-      const step = low ? 6 : 3, topH = cl + 5.2, us = [], vs = [];
-      for (let u = -L - ext; u <= L + ext + 1e-6; u += step) us.push(u);
-      us.push(-L, L, -L - 1.4, L + 1.4);
-      us.sort((a, b) => a - b);
-      for (let v = -W; v <= W + 1e-6; v += low ? 6 : 3) vs.push(v);
-      vs.push(-(hw + 1.5), hw + 1.5);
-      vs.sort((a, b) => a - b);
-      const shoulder = (av) => topH + Math.max(0, av - (hw + 10)) * 0.9;
-      const height = (u, v) => {
-        const av = Math.abs(v), au = Math.abs(u);
-        const dome = cl + 1.6 + 17 * Math.pow(clamp(1 - av / W, 0, 1), 0.75) + 3 * noise(u, v);
-        const edge = smooth(0, 38, W - av) * smooth(0, 45, L + ext - au);
-        if (au <= L) return { h: Math.min(dome * edge, shoulder(av) + (L - au) * 0.75), edge };
-        const d = au - L, cut = av < hw + 1.5 ? 0 : smooth(hw + 1.5, hw + 11 + d * 0.15, av);
-        return { h: Math.min(dome, shoulder(av)) * edge * Math.exp(-d / 42) * cut - (1 - cut) * 0.6, edge };
-      };
-      const at = (u, v) => {
-        const s = mid + u, q = lanePose(clamp(s, t.start - ext, t.end + ext), v), r = height(u, v);
-        const shade = 0.88 + 0.12 * noise(v * 1.7, u * 1.3);
-        return { x: q.p.x, y: q.p.y + r.h - 0.32 * (1 - r.edge), z: q.p.z, c: [shade, shade * 1.02, shade * 0.95] };
-      };
-      // Leave the portal openings clear: no cell over the carriageway between the portal plane and the headwall front.
-      const skip = (i, j) => {
-        const u0 = us[i], u1 = us[i + 1], v0 = vs[j], v1 = vs[j + 1];
-        const corridor = Math.max(Math.abs(v0), Math.abs(v1)) <= hw + 1.5 + 1e-6 || (v0 < 0 && v1 > 0);
-        return corridor && Math.min(Math.abs(u0), Math.abs(u1)) >= L - 1e-6 && Math.max(Math.abs(u0), Math.abs(u1)) <= L + 1.4 + 1e-6;
-      };
-      const hill = gridMesh(B, scene, "tunnel hill", us, vs, at, grass, skip);
-      hill.parent = root;
-      out.hill = 1;
-      // Concrete headwalls and wing walls framing each portal.
-      for (const [s, dir] of [[t.start, -1], [t.end, 1]]) {
-        const sw = s + dir * 0.7, topH = cl + 5.2;
-        seg("portal headwall", 2 * hw + 2.6, topH - cl - 1, 1.3, sw, 0, cl + 1 + (topH - cl - 1) / 2, concrete, false);
-        for (const side of [-1, 1]) {
-          seg("portal wing wall", 9, topH, 1.3, sw, side * (hw + 1.3 + 4.5), topH / 2 - 0.2, concrete, false);
-          seg("portal wing wall", 1.2, topH * 0.8, 10, s + dir * 5.5, side * (hw + 1.1), topH * 0.4 - 0.2, concrete, false);
-        }
-        seg("portal cornice", 2 * hw + 20.6, 0.45, 1.7, sw, 0, topH + 0.15, dark, false);
-      }
-    }
+    if (S.tunnel) { tunnelEnvelope(B, scene, S.tunnel, lanePose, { root, concrete, dark, grass, low, floor: true }); out.hill = 1; }
     // Merge by material: hundreds of segments become a handful of draw calls.
     const merged = atOrigin(B, root, () => batchChildren(B, root, null));
     for (const m of root.getChildMeshes(false)) {
@@ -891,6 +906,476 @@ void main(){
     };
   }
 
+  /* Continuous concrete barrier (New Jersey profile) following the road samples; curves stay curved. */
+  function barrierRibbon(B, scene, runs, offset, material) {
+    const prof = [[0.0, 0.0], [0.08, 0.0], [0.12, 0.08], [0.2, 0.33], [0.25, 0.81], [0.15, 0.81], [0.15, 0.81]];
+    const pos = [], idx = [], N = 6;
+    const P = [[-0.3, 0], [-0.24, 0.08], [-0.1, 0.33], [-0.08, 0.81], [0.08, 0.81], [0.1, 0.33], [0.24, 0.08], [0.3, 0]];
+    let count = 0;
+    for (const run of runs) for (const side of [-1, 1]) {
+      if (!run || run.length < 2) continue;
+      const base = pos.length / 3;
+      for (const q of run) {
+        const cx = q.x + side * q.nx * offset, cz = q.z + side * q.nz * offset, cy = q.y + (q.bank || 0) * clamp(side * offset, -5.2, 5.2);
+        for (const [dx, dy] of P) pos.push(cx + q.nx * dx, cy + dy, cz + q.nz * dx);
+      }
+      const R = P.length;
+      for (let i = 1; i < run.length; i++) for (let k = 0; k < R - 1; k++) {
+        const a = base + (i - 1) * R + k, b = a + 1, c = a + R, d = c + 1;
+        idx.push(a, b, c, b, d, c);
+      }
+      count++;
+    }
+    if (!count) return null;
+    const nrm = [];
+    B.VertexData.ComputeNormals(pos, idx, nrm);
+    const vd = new B.VertexData();
+    vd.positions = pos; vd.indices = idx; vd.normals = nrm;
+    const mesh = new B.Mesh("continuous barrier", scene);
+    vd.applyToMesh(mesh);
+    material.backFaceCulling = false;
+    mesh.material = material; mesh.receiveShadows = true;
+    return mesh;
+  }
+  /* Bay water band across a bridge span A→B: ends exactly at the span ends so land continues beyond them. */
+  function bayWaterMesh(B, scene, A, Bp, level, halfWidth = 4500) {
+    const dx = Bp.x - A.x, dz = Bp.z - A.z, l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l;
+    const pts = [[A.x + nx * halfWidth, A.z + nz * halfWidth], [A.x - nx * halfWidth, A.z - nz * halfWidth], [Bp.x - nx * halfWidth, Bp.z - nz * halfWidth], [Bp.x + nx * halfWidth, Bp.z + nz * halfWidth]];
+    const vd = new B.VertexData();
+    vd.positions = pts.flatMap(([x, z]) => [x, level, z]);
+    vd.indices = [0, 1, 2, 0, 2, 3];
+    const nrm = []; B.VertexData.ComputeNormals(vd.positions, vd.indices, nrm);
+    if (nrm[1] < 0) vd.indices = [0, 2, 1, 0, 3, 2];
+    vd.normals = [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0];
+    const mesh = new B.Mesh("bay water", scene);
+    vd.applyToMesh(mesh);
+    let m = scene.getMaterialByName("water");
+    if (!m) { m = new B.PBRMaterial("water", scene); m.albedoColor = B.Color3.FromHexString("#4b7987"); }
+    mesh.material = m; mesh.isPickable = false;
+    return mesh;
+  }
+
+  /* ---------- Building kit: archetypes, facades per floor/bay, roofs, sidewalks, walls ---------- */
+  function archetype(kind, tags = {}, height = 6, area = 100) {
+    const t = String(tags.building || "yes");
+    if (kind === "industrial" || /^(warehouse|industrial|hangar|factory|shed|garage|garages)$/.test(t)) return "industrial";
+    if (/^(house|detached|semidetached_house|terrace|bungalow|cabin|farm)$/.test(t)) return "house";
+    if (kind === "residential") return height <= 7.5 && area < 320 ? "house" : "apartment";
+    if (kind === "commercial") return height >= 18 ? "office" : "shop";
+    if (kind === "institutional") return "civic";
+    if (height >= 22) return "office";
+    return height <= 7.5 && area < 260 ? "house" : "apartment";
+  }
+  const PAINT = {
+    house: ["#f1ead8", "#f3dfa2", "#cfe0e8", "#f0c9b4", "#d8e6c3", "#ffffff", "#e9d3c6", "#c9d3e6"],
+    apartment: ["#efebe3", "#e2ddd3", "#d9d6d0", "#f2eee6", "#e8dcc8", "#d6dde0"],
+    shop: ["#f3efe6", "#e8e1d0", "#dfe7ea", "#f4e1c9", "#e6e6e6"],
+    office: ["#ffffff"],
+    industrial: ["#ffffff", "#e8ecef", "#dfe7e9", "#f0ede6"],
+    civic: ["#efe6cf", "#f3eee2", "#e3dccb"],
+  };
+  const FLOOR = { house: 3.0, apartment: 2.9, shop: 3.2, office: 3.6, industrial: 3.0, civic: 3.6 };
+  const BAY = { house: 3.2, apartment: 3.0, shop: 3.4, office: 3.0, industrial: 3.0, civic: 3.6 };
+  function canvasTexture(B, scene, name, size, draw, opts = {}) {
+    const t = new B.DynamicTexture(name, { width: size, height: size }, scene, true);
+    const c = t.getContext();
+    draw(c, size);
+    t.update(false);
+    t.wrapU = t.wrapV = B.Texture.WRAP_ADDRESSMODE;
+    t.anisotropicFilteringLevel = opts.aniso || 4;
+    return t;
+  }
+  function speckle(c, S, alpha = 0.06, seed = 1) {
+    let st = seed * 9973;
+    const rnd = () => ((st = (st * 1664525 + 1013904223) >>> 0) / 4294967296);
+    for (let i = 0; i < S * S * 0.08; i++) {
+      c.fillStyle = rnd() < 0.5 ? `rgba(0,0,0,${alpha * rnd()})` : `rgba(255,255,255,${alpha * rnd()})`;
+      c.fillRect(rnd() * S, rnd() * S, 1 + rnd() * 2, 1 + rnd() * 2);
+    }
+  }
+  /* Draws a 4x4 (bays x floors) facade tile; `lit` draws the night emissive variant. */
+  function drawFacade(type, ground, lit) {
+    return (c, S) => {
+      const cell = S / 4;
+      let st = (type.length * 131 + (ground ? 7 : 3)) >>> 0;
+      const rnd = () => ((st = (st * 1664525 + 1013904223) >>> 0) / 4294967296);
+      c.fillStyle = lit ? "#000" : type === "office" ? "#4a5c6b" : type === "industrial" ? "#b9bdbf" : "#e9e5dc";
+      c.fillRect(0, 0, S, S);
+      if (!lit) speckle(c, S, type === "office" ? 0.03 : 0.07, type.length);
+      const glass = (x, y, w, h, on, warm = true) => {
+        if (lit) { if (on) { c.fillStyle = warm ? "#ffcf86" : "#a9c3d9"; c.fillRect(x + 1, y + 1, w - 2, h - 2); } return; }
+        const g = c.createLinearGradient(x, y, x + w, y + h);
+        g.addColorStop(0, "#334552"); g.addColorStop(0.5, "#5d7484"); g.addColorStop(1, "#2a3640");
+        c.fillStyle = g; c.fillRect(x, y, w, h);
+      };
+      const frame = (x, y, w, h, col = "#f4f4f2", t = 2) => { if (lit) return; c.strokeStyle = col; c.lineWidth = t; c.strokeRect(x, y, w, h); };
+      for (let fy = 0; fy < 4; fy++) for (let bx = 0; bx < 4; bx++) {
+        const x = bx * cell, y = fy * cell, on = rnd() < 0.32;
+        if (type === "industrial") {
+          if (!lit) for (let r = 0; r < cell; r += 5) { c.fillStyle = r % 10 ? "rgba(0,0,0,0.10)" : "rgba(255,255,255,0.10)"; c.fillRect(x + r, y, 2, cell); }
+          if (ground && (bx === 1 || bx === 2)) {
+            if (!lit) { c.fillStyle = "#8c9194"; c.fillRect(x + cell * 0.08, y + cell * 0.08, cell * 0.84, cell * 0.92); for (let r = 0; r < cell; r += 4) { c.fillStyle = "rgba(0,0,0,0.18)"; c.fillRect(x + cell * 0.08, y + cell * 0.08 + r, cell * 0.84, 1); } }
+          } else if (!ground && fy === 0 && bx % 2 === 0) glass(x + cell * 0.1, y + cell * 0.25, cell * 0.8, cell * 0.22, on, true);
+          continue;
+        }
+        if (type === "office") {
+          glass(x + 2, y + 6, cell - 4, cell - 12, on, false);
+          if (!lit) { c.fillStyle = "#9aa6ae"; c.fillRect(x, y, 2, cell); c.fillRect(x + cell / 2, y, 1, cell); c.fillStyle = "#283038"; c.fillRect(x, y + cell - 7, cell, 7); }
+          continue;
+        }
+        if (ground) {
+          if (!lit) { c.fillStyle = "rgba(0,0,0,0.10)"; c.fillRect(x, y + cell * 0.82, cell, cell * 0.18); }
+          if (type === "shop") {
+            if (!lit) { c.fillStyle = ["#2f6f8f", "#b0413e", "#3b7d4a", "#c08a2c"][bx]; c.fillRect(x, y + cell * 0.04, cell, cell * 0.14); }
+            if (bx === 3) { if (!lit) { c.fillStyle = "#9da2a4"; c.fillRect(x + 4, y + cell * 0.2, cell - 8, cell * 0.8); for (let r = 0; r < cell * 0.8; r += 3) { c.fillStyle = "rgba(0,0,0,0.15)"; c.fillRect(x + 4, y + cell * 0.2 + r, cell - 8, 1); } } }
+            else { glass(x + 3, y + cell * 0.22, cell - 6, cell * 0.76, true, true); frame(x + 3, y + cell * 0.22, cell - 6, cell * 0.76, "#3c3f41", 2); }
+          } else if (type === "house") {
+            if (bx === 1) { if (!lit) { c.fillStyle = "#6b4a2f"; c.fillRect(x + cell * 0.3, y + cell * 0.25, cell * 0.4, cell * 0.75); c.fillStyle = "#c9a640"; c.fillRect(x + cell * 0.62, y + cell * 0.62, 3, 3); } }
+            else if (bx === 3) { if (!lit) { c.fillStyle = "#4b5154"; c.fillRect(x + 3, y + cell * 0.28, cell - 6, cell * 0.72); for (let r = 6; r < cell - 6; r += 6) { c.fillStyle = "#2f3335"; c.fillRect(x + r, y + cell * 0.28, 2, cell * 0.72); } } }
+            else { glass(x + cell * 0.25, y + cell * 0.32, cell * 0.5, cell * 0.38, on); frame(x + cell * 0.25, y + cell * 0.32, cell * 0.5, cell * 0.38, "#fafafa", 3); if (!lit) for (let r = 4; r < cell * 0.5; r += 6) { c.fillStyle = "#2b2b2b"; c.fillRect(x + cell * 0.25 + r, y + cell * 0.32, 1, cell * 0.38); } }
+          } else {
+            if (bx === 1) { glass(x + cell * 0.12, y + cell * 0.2, cell * 0.76, cell * 0.8, true, true); frame(x + cell * 0.12, y + cell * 0.2, cell * 0.76, cell * 0.8, "#2f3437", 3); }
+            else { glass(x + cell * 0.2, y + cell * 0.25, cell * 0.6, cell * 0.3, on); frame(x + cell * 0.2, y + cell * 0.25, cell * 0.6, cell * 0.3, "#f4f4f2", 2); }
+          }
+          continue;
+        }
+        if (type === "house") { glass(x + cell * 0.28, y + cell * 0.3, cell * 0.44, cell * 0.42, on); frame(x + cell * 0.28, y + cell * 0.3, cell * 0.44, cell * 0.42, "#fafafa", 3); if (!lit) { c.fillStyle = "rgba(0,0,0,0.18)"; c.fillRect(x + cell * 0.25, y + cell * 0.73, cell * 0.5, 3); } }
+        else if (type === "civic") { glass(x + cell * 0.2, y + cell * 0.18, cell * 0.6, cell * 0.62, on); frame(x + cell * 0.2, y + cell * 0.18, cell * 0.6, cell * 0.62, "#f4f1e8", 3); }
+        else {
+          glass(x + cell * 0.14, y + cell * 0.3, cell * 0.72, cell * 0.42, on);
+          frame(x + cell * 0.14, y + cell * 0.3, cell * 0.72, cell * 0.42, "#f4f4f2", 2);
+          if (!lit) {
+            c.fillStyle = "rgba(0,0,0,0.12)"; c.fillRect(x, y + cell - 4, cell, 4);
+            if ((bx + fy) % 2 === 0 && type === "apartment") { c.strokeStyle = "#5b6266"; c.lineWidth = 2; c.strokeRect(x + cell * 0.1, y + cell * 0.62, cell * 0.8, cell * 0.33); for (let r = 0; r < cell * 0.8; r += 5) c.fillRect(x + cell * 0.1 + r, y + cell * 0.62, 1, cell * 0.33); }
+          }
+        }
+      }
+    };
+  }
+  function drawRoof(kind) {
+    return (c, S) => {
+      if (kind === "tile") {
+        c.fillStyle = "#a4552f"; c.fillRect(0, 0, S, S);
+        const row = S / 8, w = S / 8;
+        for (let r = 0; r < 8; r++) for (let k = 0; k < 9; k++) {
+          const x = k * w - (r % 2 ? w / 2 : 0), y = r * row, g = c.createLinearGradient(x, 0, x + w, 0);
+          const base = 140 + ((r * 7 + k * 13) % 30);
+          g.addColorStop(0, `rgb(${base - 40},${base * 0.42 - 20},${base * 0.25 - 10})`); g.addColorStop(0.5, `rgb(${base + 25},${base * 0.5},${base * 0.3})`); g.addColorStop(1, `rgb(${base - 30},${base * 0.4 - 15},${base * 0.22})`);
+          c.fillStyle = g; c.fillRect(x + 1, y + 1, w - 2, row - 1);
+          c.fillStyle = "rgba(0,0,0,0.35)"; c.fillRect(x, y + row - 3, w, 3);
+        }
+        speckle(c, S, 0.1, 3);
+      } else if (kind === "metal") {
+        c.fillStyle = "#9ea4a8"; c.fillRect(0, 0, S, S);
+        for (let x = 0; x < S; x += 8) { c.fillStyle = "rgba(255,255,255,0.18)"; c.fillRect(x, 0, 2, S); c.fillStyle = "rgba(0,0,0,0.2)"; c.fillRect(x + 4, 0, 2, S); }
+        speckle(c, S, 0.08, 5);
+      } else if (kind === "paver") {
+        c.fillStyle = "#bdbab2"; c.fillRect(0, 0, S, S);
+        const q = S / 8;
+        for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const v = 175 + ((x * 31 + y * 17) % 22); c.fillStyle = `rgb(${v},${v - 3},${v - 9})`; c.fillRect(x * q + 1, y * q + 1, q - 2, q - 2); }
+        speckle(c, S, 0.1, 9);
+      } else {
+        c.fillStyle = "#8f908b"; c.fillRect(0, 0, S, S);
+        speckle(c, S, 0.14, 7);
+        c.fillStyle = "rgba(40,40,40,0.12)";
+        for (let i = 0; i < 6; i++) c.fillRect((i * 53) % S, (i * 97) % S, S * 0.3, S * 0.2);
+      }
+    };
+  }
+  function buildingMaterials(B, scene, low) {
+    if (scene.__rotaBuildingMats) return scene.__rotaBuildingMats;
+    const size = low ? 256 : 512, mats = { facade: {}, ground: {} };
+    for (const type of Object.keys(PAINT)) for (const ground of [false, true]) {
+      const name = "rota facade " + type + (ground ? " ground" : "");
+      const m = new B.PBRMaterial(name, scene);
+      m.albedoTexture = canvasTexture(B, scene, name + " albedo", size, drawFacade(type, ground, false));
+      m.emissiveTexture = canvasTexture(B, scene, name + " lit", low ? 128 : 256, drawFacade(type, ground, true));
+      m.emissiveColor = new B.Color3(0, 0, 0);
+      m.albedoColor = B.Color3.White();
+      m.metallic = type === "office" ? 0.35 : 0;
+      m.roughness = type === "office" ? 0.22 : type === "industrial" ? 0.55 : 0.82;
+      m.backFaceCulling = false;
+      (ground ? mats.ground : mats.facade)[type] = m;
+    }
+    const mk = (name, kind, rough, metal = 0, scale = 1) => {
+      const m = new B.PBRMaterial(name, scene);
+      m.albedoTexture = canvasTexture(B, scene, name + " albedo", low ? 128 : 256, drawRoof(kind));
+      m.albedoColor = B.Color3.White(); m.roughness = rough; m.metallic = metal; m.backFaceCulling = false;
+      return m;
+    };
+    mats.tile = mk("rota roof tile", "tile", 0.7);
+    mats.metal = mk("rota roof metal", "metal", 0.45, 0.55);
+    mats.flat = mk("rota roof flat", "flat", 0.92);
+    mats.paver = mk("rota sidewalk", "paver", 0.88);
+    mats.wall = new B.PBRMaterial("rota plot wall", scene);
+    mats.wall.albedoColor = B.Color3.FromHexString("#e8e2d6"); mats.wall.roughness = 0.9; mats.wall.metallic = 0;
+    mats.gate = new B.PBRMaterial("rota gate", scene);
+    mats.gate.albedoColor = B.Color3.FromHexString("#2d3133"); mats.gate.roughness = 0.5; mats.gate.metallic = 0.6;
+    mats.wall.backFaceCulling = false; mats.gate.backFaceCulling = false;
+    mats.tank = new B.PBRMaterial("rota water tank", scene);
+    mats.tank.albedoColor = B.Color3.FromHexString("#3d6fa8"); mats.tank.roughness = 0.4; mats.tank.metallic = 0;
+    mats.unit = new B.PBRMaterial("rota rooftop unit", scene);
+    mats.unit.albedoColor = B.Color3.FromHexString("#c9ccc9"); mats.unit.roughness = 0.6; mats.unit.metallic = 0.3;
+    scene.__rotaBuildingMats = mats;
+    return mats;
+  }
+  function earClip(pts) {
+    const n = pts.length, idx = pts.map((_, i) => i), tri = [];
+    const cross = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    const inside = (p, a, b, c) => cross(a, b, p) >= -1e-9 && cross(b, c, p) >= -1e-9 && cross(c, a, p) >= -1e-9;
+    let guard = 0;
+    while (idx.length > 3 && guard++ < n * n) {
+      let clipped = false;
+      for (let j = 0; j < idx.length; j++) {
+        const a = idx[(j + idx.length - 1) % idx.length], b = idx[j], c = idx[(j + 1) % idx.length];
+        if (cross(pts[a], pts[b], pts[c]) <= 1e-9) continue;
+        if (idx.some((i) => i !== a && i !== b && i !== c && inside(pts[i], pts[a], pts[b], pts[c]))) continue;
+        tri.push([a, b, c]); idx.splice(j, 1); clipped = true; break;
+      }
+      if (!clipped) break;
+    }
+    if (idx.length === 3) tri.push([idx[0], idx[1], idx[2]]);
+    return tri;
+  }
+  /* Assembles flat triangles with explicit outward normals; winding is fixed to match the normals. */
+  function meshFrom(B, scene, name, tris, material, color) {
+    const pos = [], nrm = [], uv = [], col = [], idx = [];
+    for (const t of tris) {
+      const [a, b, c] = t.p, ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+      const want = t.n, flip = nx * want[0] + ny * want[1] + nz * want[2] < 0, base = pos.length / 3, order = flip ? [0, 2, 1] : [0, 1, 2];
+      for (const k of order) { pos.push(...t.p[k]); nrm.push(...want); uv.push(...t.uv[k]); col.push(...(t.c || color || [1, 1, 1]), 1); }
+      // Babylon is left-handed: reverse so the front face matches the outward normal.
+      idx.push(base, base + 2, base + 1);
+    }
+    if (!pos.length) return null;
+    const vd = new B.VertexData();
+    vd.positions = pos; vd.normals = nrm; vd.uvs = uv; vd.colors = col; vd.indices = idx;
+    const m = new B.Mesh(name, scene);
+    vd.applyToMesh(m);
+    m.material = material;
+    return m;
+  }
+  /* opts: {id, pts:[{x,z}], base (absolute y), height, kind, tags, roadDist(x,z)->m, low, seed}. Returns meshes. */
+  function buildingKit(B, scene, opts) {
+    const mats = buildingMaterials(B, scene, !!opts.low);
+    let pts = opts.pts.map((p) => [p.x, p.z]);
+    let area = 0;
+    for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; area += a[0] * b[1] - b[0] * a[1]; }
+    if (area < 0) pts = pts.reverse();
+    area = Math.abs(area) / 2;
+    const H = opts.height, y0 = opts.base, type = archetype(opts.kind, opts.tags, H, area);
+    let st = (Number(String(opts.id).replace(/\D/g, "").slice(-8)) || 1) * 2654435761 >>> 0;
+    const rnd = () => ((st = (st * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const paint = B.Color3.FromHexString(PAINT[type][Math.floor(rnd() * PAINT[type].length)]), tint = [paint.r, paint.g, paint.b];
+    const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length, cz = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+    const out = [], fl = FLOOR[type], bay = BAY[type];
+    const groundH = type === "industrial" ? Math.min(H, 4.5) : Math.min(H, type === "house" ? fl : fl + 0.4);
+    const walls = { up: [], gr: [] };
+    let run = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (L < 0.05) continue;
+      let nx = (b[1] - a[1]) / L, nz = -(b[0] - a[0]) / L;
+      const mx = (a[0] + b[0]) / 2 - cx, mz = (a[1] + b[1]) / 2 - cz;
+      if (nx * mx + nz * mz < 0) { nx = -nx; nz = -nz; }
+      const u0 = run / (4 * bay), u1 = (run + L) / (4 * bay);
+      run += L;
+      const quad = (list, ya, yb, va, vb) => {
+        const P = [[a[0], ya, a[1]], [b[0], ya, b[1]], [b[0], yb, b[1]], [a[0], yb, a[1]]], U = [[u0, va], [u1, va], [u1, vb], [u0, vb]], n = [nx, 0, nz];
+        list.push({ p: [P[0], P[1], P[2]], uv: [U[0], U[1], U[2]], n }, { p: [P[0], P[2], P[3]], uv: [U[0], U[2], U[3]], n });
+      };
+      quad(walls.gr, y0, y0 + groundH, 0, 0.25 * (groundH / fl));
+      if (H > groundH + 0.05) quad(walls.up, y0 + groundH, y0 + H, (groundH / fl) / 4, (H / fl) / 4);
+    }
+    const name = "OSM building " + opts.id;
+    const wg = meshFrom(B, scene, name, walls.gr, mats.ground[type], tint); if (wg) out.push(wg);
+    const wu = meshFrom(B, scene, name, walls.up, mats.facade[type], tint); if (wu) out.push(wu);
+    // Roof.
+    const top = y0 + H, roofTris = [];
+    const convexFromCentre = pts.every((a, i) => { const b = pts[(i + 1) % pts.length]; return (b[0] - a[0]) * (cz - a[1]) - (b[1] - a[1]) * (cx - a[0]) > 0; });
+    if (type === "house" && convexFromCentre && pts.length <= 14 && area < 450) {
+      const rise = clamp(0.2 * Math.sqrt(area), 1.1, 3.4), eave = 0.45;
+      const ex = pts.map(([x, z]) => { const dx = x - cx, dz = z - cz, l = Math.hypot(dx, dz) || 1; return [x + (dx / l) * eave, z + (dz / l) * eave]; });
+      const apex = [cx, top + rise, cz];
+      for (let i = 0; i < ex.length; i++) {
+        const a = ex[i], b = ex[(i + 1) % ex.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const A = [a[0], top - 0.12, a[1]], Bv = [b[0], top - 0.12, b[1]];
+        const ux = A[0] - apex[0], uy = A[1] - apex[1], uz = A[2] - apex[2], vx = Bv[0] - apex[0], vy = Bv[1] - apex[1], vz = Bv[2] - apex[2];
+        let n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+        const l = Math.hypot(...n) || 1; n = n.map((q) => q / l); if (n[1] < 0) n = n.map((q) => -q);
+        const slant = Math.hypot((a[0] + b[0]) / 2 - cx, (a[1] + b[1]) / 2 - cz, rise);
+        roofTris.push({ p: [A, Bv, apex], uv: [[0, 0], [L / 1.6, 0], [L / 3.2, slant / 1.6]], n });
+      }
+      const r = meshFrom(B, scene, "OSM roof " + opts.id, roofTris, mats.tile, [1, 1, 1]); if (r) out.push(r);
+    } else {
+      const roofMat = type === "industrial" ? mats.metal : mats.flat, sc = type === "industrial" ? 6 : 8;
+      for (const [a, b, c] of earClip(pts)) roofTris.push({ p: [[pts[a][0], top + 0.02, pts[a][1]], [pts[b][0], top + 0.02, pts[b][1]], [pts[c][0], top + 0.02, pts[c][1]]], uv: [[pts[a][0] / sc, pts[a][1] / sc], [pts[b][0] / sc, pts[b][1] / sc], [pts[c][0] / sc, pts[c][1] / sc]], n: [0, 1, 0] });
+      const r = meshFrom(B, scene, "OSM roof " + opts.id, roofTris, roofMat, [1, 1, 1]); if (r) out.push(r);
+      if (type !== "industrial" && type !== "office") {
+        // Parapet (platibanda) around the flat roof, painted like the facade.
+        const par = [];
+        for (let i = 0; i < pts.length; i++) {
+          const a = pts[i], b = pts[(i + 1) % pts.length];
+          let nx = (b[1] - a[1]), nz = -(b[0] - a[0]); const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l;
+          if (nx * ((a[0] + b[0]) / 2 - cx) + nz * ((a[1] + b[1]) / 2 - cz) < 0) { nx = -nx; nz = -nz; }
+          const P = [[a[0], top, a[1]], [b[0], top, b[1]], [b[0], top + 0.9, b[1]], [a[0], top + 0.9, a[1]]];
+          par.push({ p: [P[0], P[1], P[2]], uv: [[0, 0], [1, 0], [1, 1]], n: [nx, 0, nz] }, { p: [P[0], P[2], P[3]], uv: [[0, 0], [1, 1], [0, 1]], n: [nx, 0, nz] });
+          par.push({ p: [P[3], P[2], [b[0] - nx * 0.2, top + 0.9, b[1] - nz * 0.2]], uv: [[0, 0], [1, 0], [1, 1]], n: [0, 1, 0] });
+        }
+        const pm = meshFrom(B, scene, "OSM roof " + opts.id, par, mats.wall, tint); if (pm) out.push(pm);
+      }
+      // Rooftop water tank (caixa d'água) or mechanical units.
+      if (area > 40 && rnd() < (type === "industrial" ? 0.25 : 0.7)) {
+        const tank = B.MeshBuilder.CreateCylinder("OSM roof " + opts.id, { diameter: type === "apartment" || type === "civic" ? 2.4 : 1.5, height: type === "apartment" ? 1.8 : 1.1, tessellation: 12 }, scene);
+        tank.position.set(cx + (rnd() - 0.5) * 2, top + (type === "apartment" ? 0.9 : 0.55), cz + (rnd() - 0.5) * 2);
+        tank.material = type === "apartment" ? mats.wall : mats.tank; out.push(tank);
+      }
+      if ((type === "shop" || type === "office") && area > 60) for (let k = 0; k < 2; k++) {
+        const u = B.MeshBuilder.CreateBox("OSM roof " + opts.id, { width: 1.6, height: 1.1, depth: 1.1 }, scene);
+        u.position.set(cx + (rnd() - 0.5) * 6, top + 0.55, cz + (rnd() - 0.5) * 6); u.material = mats.unit; out.push(u);
+      }
+    }
+    // Sidewalk (calçada) ring, kept clear of the carriageway.
+    const ring = [], roadDist = opts.roadDist || (() => 99), ground = opts.groundY ?? y0;
+    const off = pts.map(([x, z], i) => {
+      const p0 = pts[(i + pts.length - 1) % pts.length], p1 = pts[(i + 1) % pts.length];
+      let dx = (x - p0[0]) / (Math.hypot(x - p0[0], z - p0[1]) || 1) - (p1[0] - x) / (Math.hypot(p1[0] - x, p1[1] - z) || 1),
+        dz = (z - p0[1]) / (Math.hypot(x - p0[0], z - p0[1]) || 1) - (p1[1] - z) / (Math.hypot(p1[0] - x, p1[1] - z) || 1);
+      let bx = x - cx, bz = z - cz; const bl = Math.hypot(bx, bz) || 1; bx /= bl; bz /= bl;
+      const room = clamp(roadDist(x, z) - 4.2, 0, 1.6), w = Math.min(room, 1.6);
+      return [x + bx * w, z + bz * w];
+    });
+    for (let i = 0; i < pts.length; i++) {
+      const j = (i + 1) % pts.length, a = pts[i], b = pts[j], c = off[j], d = off[i], y = ground + 0.07;
+      ring.push({ p: [[a[0], y, a[1]], [b[0], y, b[1]], [c[0], y, c[1]]], uv: [[a[0] / 2, a[1] / 2], [b[0] / 2, b[1] / 2], [c[0] / 2, c[1] / 2]], n: [0, 1, 0] });
+      ring.push({ p: [[a[0], y, a[1]], [c[0], y, c[1]], [d[0], y, d[1]]], uv: [[a[0] / 2, a[1] / 2], [c[0] / 2, c[1] / 2], [d[0] / 2, d[1] / 2]], n: [0, 1, 0] });
+    }
+    const sw = meshFrom(B, scene, "OSM building " + opts.id + " sidewalk", ring, mats.paver, [1, 1, 1]); if (sw) out.push(sw);
+    // Plot wall (muro) with a gate for houses, on an oriented rectangle around the footprint.
+    if (type === "house" && area < 300 && !opts.low) {
+      let best = 0, ang = 0;
+      for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > best) { best = L; ang = Math.atan2(b[1] - a[1], b[0] - a[0]); } }
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      let minU = 1e9, maxU = -1e9, minV = 1e9, maxV = -1e9;
+      for (const [x, z] of pts) { const u = (x - cx) * ca + (z - cz) * sa, v = -(x - cx) * sa + (z - cz) * ca; minU = Math.min(minU, u); maxU = Math.max(maxU, u); minV = Math.min(minV, v); maxV = Math.max(maxV, v); }
+      const g = 2.2; minU -= g; maxU += g; minV -= g; maxV += g;
+      const W = (u, v) => [cx + u * ca - v * sa, cz + u * sa + v * ca];
+      const corners = [W(minU, minV), W(maxU, minV), W(maxU, maxV), W(minU, maxV)];
+      let gateSide = 0, gd = 1e9;
+      corners.forEach((a, i) => { const b = corners[(i + 1) % 4], d = roadDist((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); if (d < gd) { gd = d; gateSide = i; } });
+      const wallTris = [], gateTris = [], wh = 1.9;
+      const panel = (list, a, b, h, n) => { const P = [[a[0], ground, a[1]], [b[0], ground, b[1]], [b[0], ground + h, b[1]], [a[0], ground + h, a[1]]]; const L = Math.hypot(b[0] - a[0], b[1] - a[1]); list.push({ p: [P[0], P[1], P[2]], uv: [[0, 0], [L, 0], [L, h]], n }, { p: [P[0], P[2], P[3]], uv: [[0, 0], [L, h], [0, h]], n }); };
+      for (let i = 0; i < 4; i++) {
+        const a = corners[i], b = corners[(i + 1) % 4], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        let nx = (b[1] - a[1]) / L, nz = -(b[0] - a[0]) / L; if (nx * ((a[0] + b[0]) / 2 - cx) + nz * ((a[1] + b[1]) / 2 - cz) < 0) { nx = -nx; nz = -nz; }
+        const steps = Math.max(1, Math.ceil(L / 2));
+        for (let k = 0; k < steps; k++) {
+          const t0 = k / steps, t1 = (k + 1) / steps, p0 = [a[0] + (b[0] - a[0]) * t0, a[1] + (b[1] - a[1]) * t0], p1 = [a[0] + (b[0] - a[0]) * t1, a[1] + (b[1] - a[1]) * t1];
+          const mid = (t0 + t1) / 2;
+          if (roadDist((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2) < 4.8) continue;
+          const isGate = i === gateSide && Math.abs(mid - 0.5) < 1.6 / L;
+          for (const s of [1, -1]) panel(isGate ? gateTris : wallTris, p0, p1, isGate ? 1.8 : wh, [nx * s, 0, nz * s]);
+        }
+      }
+      const wm = meshFrom(B, scene, "OSM building " + opts.id + " wall", wallTris, mats.wall, tint); if (wm) out.push(wm);
+      const gm = meshFrom(B, scene, "OSM building " + opts.id + " gate", gateTris, mats.gate, [1, 1, 1]); if (gm) out.push(gm);
+    }
+    for (const m of out) { m.receiveShadows = true; m.isPickable = false; m.metadata = { ...(m.metadata || {}), rotaBuilding: type }; }
+    return { meshes: out, type };
+  }
+  /* Merge per-chunk building meshes by material to keep draw calls low. */
+  function mergeBuildings(B, meshes) {
+    const keep = [], groups = new Map();
+    for (const m of meshes) {
+      if (!m.metadata?.rotaBuilding || !m.material || m.isDisposed()) { keep.push(m); continue; }
+      if (!m.isVerticesDataPresent(B.VertexBuffer.ColorKind)) m.setVerticesData(B.VertexBuffer.ColorKind, new Float32Array(m.getTotalVertices() * 4).fill(1));
+      if (!m.isVerticesDataPresent(B.VertexBuffer.UVKind)) m.setVerticesData(B.VertexBuffer.UVKind, new Float32Array(m.getTotalVertices() * 2));
+      const k = m.material.uniqueId;
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(m);
+    }
+    for (const list of groups.values()) {
+      if (list.length === 1) { keep.push(list[0]); continue; }
+      for (const m of list) m.computeWorldMatrix(true);
+      const mat = list[0].material, merged = B.Mesh.MergeMeshes(list, true, true, undefined, false, false);
+      if (merged) { merged.name = "OSM building merged " + mat.name; merged.material = mat; merged.receiveShadows = true; merged.isPickable = false; merged.freezeWorldMatrix(); keep.push(merged); }
+    }
+    return keep;
+  }
+
+  /* ---------- Licensed GLB vehicles (CC-BY-4.0, see assets/vehicles/CREDITS.md) ---------- */
+  const MODEL_SETS = { hatch: ["hatchback", "compact", "sedan", "wagon", "coupe"], van: ["minivan"], pickup: ["pickup", "suv", "offroad"], bus: ["bus"] };
+  function pickModel(key, variant = 0, ai = false) {
+    const set = MODEL_SETS[key];
+    if (!set) return null;
+    return ai ? set[Math.abs(variant | 0) % set.length] : set[0];
+  }
+  const modelCache = new WeakMap();
+  function loadModel(B, scene, name, base) {
+    let per = modelCache.get(scene);
+    if (!per) modelCache.set(scene, (per = new Map()));
+    if (!per.has(name)) per.set(name, B.SceneLoader.LoadAssetContainerAsync(base, name + ".glb", scene).catch((e) => { per.delete(name); throw e; }));
+    return per.get(name);
+  }
+  /* Replaces the procedural body with the GLB while keeping suspension sway (parented to the shell)
+   * and binding GLB wheels to the simulated steer/spin. Returns null when the vehicle keeps its own body. */
+  async function attachModel(B, scene, car, key, opts = {}) {
+    const name = pickModel(key, opts.variant, opts.ai);
+    if (!name || !car || !car.root || !B.SceneLoader) return null;
+    const container = await loadModel(B, scene, name, opts.base || "./assets/vehicles/");
+    if (car.root.isDisposed() || car.kind === "ambulance" || car.kind === "police" || car.external || car.__glb) return null;
+    const inst = container.instantiateModelsToScene((n) => n + " (" + name + ")", false);
+    const group = new B.TransformNode("glb vehicle " + name, scene);
+    for (const r of inst.rootNodes) r.parent = group;
+    const meshes = group.getChildMeshes(false).filter((m) => m.getTotalVertices() > 0);
+    const isWheel = (m) => /wheel|wheek/i.test(m.name) && name !== "bus";
+    let mn = new B.Vector3(1e9, 1e9, 1e9), mx = new B.Vector3(-1e9, -1e9, -1e9);
+    group.computeWorldMatrix(true);
+    for (const m of meshes) {
+      m.computeWorldMatrix(true); m.refreshBoundingInfo();
+      const bb = m.getBoundingInfo().boundingBox;
+      if (!isWheel(m) || name === "bus") { mn = B.Vector3.Minimize(mn, bb.minimumWorld); mx = B.Vector3.Maximize(mx, bb.maximumWorld); }
+      else mn.y = Math.min(mn.y, bb.minimumWorld.y);
+    }
+    const dx = mx.x - mn.x, dz = mx.z - mn.z;
+    if (!(dx > 0.1 && dz > 0.1)) { group.dispose(); return null; }
+    const k = Math.min(car.v.l / dz, (car.v.w * 1.04) / dx);
+    group.scaling.setAll(k);
+    group.parent = car.shell || car.root;
+    group.position.set(-((mn.x + mx.x) / 2) * k, -mn.y * k - (car.y || 0), -((mn.z + mx.z) / 2) * k);
+    group.computeWorldMatrix(true);
+    // Hide the procedural body and wheels; lamp materials stay alive for brake/indicator logic.
+    for (const m of (car.shell || car.root).getChildMeshes(false)) if (!m.isDescendantOf(group)) m.setEnabled(false);
+    for (const w of car.wheels || []) for (const m of w.spin.getChildMeshes(false)) m.setEnabled(false);
+    // Bind GLB wheels to the simulated wheels by quadrant.
+    const binds = [];
+    for (const m of meshes.filter(isWheel)) {
+      const c = m.getBoundingInfo().boundingBox.centerWorld.clone(), local = B.Vector3.TransformCoordinates(c, B.Matrix.Invert(car.root.getWorldMatrix()));
+      const w = (car.wheels || []).reduce((best, q) => { const d = Math.sign(q.x) === Math.sign(local.x) && Math.sign(q.z) === Math.sign(local.z) ? Math.abs(q.z - local.z) : 99; return d < best.d ? { d, q } : best; }, { d: 98, q: null }).q;
+      if (!w) continue;
+      const steer = new B.TransformNode("glb wheel steer", scene), spin = new B.TransformNode("glb wheel spin", scene);
+      steer.parent = group.parent; steer.position = B.Vector3.TransformCoordinates(c, B.Matrix.Invert(group.parent.getWorldMatrix()));
+      spin.parent = steer; spin.rotationQuaternion = B.Quaternion.Identity();
+      m.setParent(spin);
+      binds.push({ steer, spin, w, rest: w.pivot.position.y });
+    }
+    for (const m of meshes) { m.receiveShadows = true; m.isPickable = false; if (opts.shadow && (!opts.ai || opts.castAI)) opts.shadow.addShadowCaster(m, false); }
+    car.__glb = { name, group, binds, sync() {
+      for (const b of binds) {
+        if (b.steer.isDisposed()) continue;
+        b.steer.rotation.y = b.w.pivot.rotation.y;
+        b.steer.rotation.z = b.w.pivot.rotation.z;
+        b.steer.position.y += ((b.w.pivot.position.y - b.rest) - (b.dy || 0));
+        b.dy = b.w.pivot.position.y - b.rest;
+        const q = b.w.spin.rotationQuaternion;
+        if (q) b.spin.rotationQuaternion.copyFrom(q); else b.spin.rotationQuaternion = B.Quaternion.FromEulerAngles(b.w.spin.rotation.x, 0, 0);
+      }
+    } };
+    return car.__glb;
+  }
+
   /* Babylon wiring: post-processing, sky, sky-lit reflections, per-frame atmosphere. */
   function setup(B, scene, camera, sun, ambient, options = {}) {
     const engine = scene.getEngine(),
@@ -904,6 +1389,7 @@ void main(){
       stats.sky = true;
     } catch (e) { stats.errors.push("sky: " + e.message); }
     let governor = null, locked = !!options.locked, shadowGen = options.shadow || null;
+    const tracked = [];
     function applyPipeline() {
       try {
         if (pipeline) pipeline.dispose();
@@ -974,6 +1460,7 @@ void main(){
       const dt = info.dt || 0.016;
       clock += dt;
       frame++;
+      stats.frame = frame;
       const alt = info.altitude, cloud = info.cloud || 0;
       palette = skyPalette(alt, cloud);
       const tunnel = !!info.tunnel;
@@ -996,6 +1483,13 @@ void main(){
       scene.fogColor.set(hz[0] * 0.95, hz[1] * 0.97, hz[2]);
       scene.clearColor.set(hz[0], hz[1], hz[2], 1);
       if (frame % 120 === 5) adoptWater();
+      for (let i = tracked.length - 1; i >= 0; i--) { const c = tracked[i]; if (!c.root || c.root.isDisposed()) { tracked.splice(i, 1); continue; } c.__glb?.sync(); }
+      const glowNow = clamp(palette.night * 1.2 + (1 - palette.day) * 0.4, 0, 1.1), BM = scene.__rotaBuildingMats;
+      if (BM && Math.abs((BM.__glow ?? -1) - glowNow) > 0.01) {
+        const glow = glowNow, M = BM;
+        M.__glow = glow;
+        for (const group of [M.facade, M.ground]) for (const m of Object.values(group)) m.emissiveColor.set(glow, glow * 0.95, glow * 0.85);
+      }
       if (padScan && frame % 90 === 7) {
         const g = scene.getMeshByName("world ground");
         stats.landPads = padScan(g ? g.getBoundingInfo().boundingBox.maximumWorld.y : -1);
@@ -1058,6 +1552,12 @@ void main(){
       snapshot,
       profile: () => prof,
       enhanceSurfaces: () => (stats.surfaces += enhanceSurfaces(B, scene)),
+      vehicle(car, key, opt = {}) {
+        if (prof.tier !== "full" && opt.ai) return; // economy keeps procedural traffic
+        attachModel(B, scene, car, key, { ...opt, shadow: shadowGen }).then((g) => { if (g) { tracked.push(car); stats.glb = (stats.glb || 0) + 1; } }).catch((e) => { if (!stats.glbError) stats.errors.push("glb: " + e.message); stats.glbError = true; });
+      },
+      bayWater(A, Bp, level) { try { bayWaterMesh(B, scene, A, Bp, level); stats.bays = (stats.bays || 0) + 1; adoptWater(); } catch (e) { stats.errors.push("bay: " + e.message); } },
+      barriers(runs, offset, material) { try { const m = barrierRibbon(B, scene, runs, offset, material); if (m) { shadowGen?.addShadowCaster(m, false); stats.barriers = true; } } catch (e) { stats.errors.push("barriers: " + e.message); } },
       scatter(samples, roadHalf, opt = {}) {
         try {
           const r = scatterVegetation(B, scene, samples, roadHalf, { ...opt, shadow: shadowGen, low: prof.tier !== "full" });
@@ -1070,7 +1570,7 @@ void main(){
     };
   }
 
-  const api = { enhanceStructures, terrainMaterial, createHills, scatterVegetation, governStep, optimizeModel, batchChildren, carSections, surfacePixels, profile, skyPalette, chaseStep, wrap, setup, createShadows, crown, optimizeVehicle, enhanceSurfaces };
+  const api = { mappedTunnelEnvelope, tunnelEnvelope, attachModel, pickModel, buildingKit, mergeBuildings, archetype, enhanceStructures, terrainMaterial, createHills, scatterVegetation, governStep, optimizeModel, batchChildren, carSections, surfacePixels, profile, skyPalette, chaseStep, wrap, setup, createShadows, crown, optimizeVehicle, enhanceSurfaces };
   if (typeof module === "object" && module.exports) module.exports = api;
   root.RotaRealism = api;
 })(typeof window !== "undefined" ? window : globalThis);

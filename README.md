@@ -563,3 +563,29 @@ A preparação dos veículos de tráfego cede o controle ao navegador entre lote
 - **Modo baía (Rio–Niterói).** O plano do mundo é água; armazéns, edificações, terminais e postes mapeados recebem plataformas de cais e não flutuam mais. Sem uma máscara terra/água confiável offline, as margens reais ainda não são reproduzidas.
 - **Iluminação.** A luz hemisférica é atenuada quando há reflexo do céu, para evitar superfícies claras "lavadas"; o chão aberto passa a ter textura em escala métrica, com tom do bioma.
 - **Armazenamento.** O saldo e as entregas salvos aparecem no painel logo ao abrir o jogo (antes mostravam R$ 0 até iniciar uma missão).
+
+## DEV 0.99 — veículos 3D licenciados, cidade do mapa real, cockpit integrado, áudio e trilha
+
+- **Cenário local como padrão.** "Simulador 3D local" passa a ser o cenário padrão em todas as missões, então as melhorias visuais valem também nas rotas reais. O "Mapa geográfico 3D · OSM" (MapLibre + three.js) continua como opção. Nele, o carro é apoiado no relevo, o que o fazia sumir na encosta em trechos de túnel, como na Serra do Mar.
+- **Túneis reais do OSM.** No cenário local, cada túnel mapeado ganha o mesmo envoltório dos circuitos de treino: morro com taludes de corte, emboque, muros de ala e cornija. A rotina `tunnelEnvelope` é compartilhada entre treino e OSM.
+- **Veículos GLB licenciados (CC-BY-4.0).**
+  - Dez carros do "Generic passenger car pack" (Comrade1280) e o "Generic Town Bus" (own.guest).
+  - Os pacotes foram separados por veículo, orientados com a frente em +Z, convertidos para metros e tiveram as texturas convertidas para WebP 1024 px (`tools/build-vehicles.mjs`, `tools/build-bus.mjs`). Total: ~8 MB, contra ~30 MB dos originais.
+  - O hatch do jogador usa o modelo hatchback. O tráfego varia entre hatchback, compacto, sedã, perua, cupê, minivan, picape, SUV e off-road; os ônibus usam o modelo do ônibus urbano.
+  - As rodas do GLB seguem o esterçamento, a rotação e a suspensão simulados. Ambulância, polícia, caminhão e moto mantêm a carroceria procedural. No modo econômico, o tráfego continua procedural. `?glb=off` desativa os modelos.
+  - Créditos em `assets/vehicles/CREDITS.md` e em Configurações → Créditos dos modelos 3D.
+- **Edificações do OSM.**
+  - O filtro de recuo baixou de 6 m para 4,6 m do eixo, e a consulta passou de 100 para 220 prédios; as ruas estreitas deixam de ficar vazias.
+  - Cada prédio é classificado em casa, edifício residencial, loja, torre comercial envidraçada, galpão ou prédio institucional. Cada tipo tem fachada com janelas por andar e térreo próprio (porta, vitrine, portão de enrolar), vidro e telhado próprio: cerâmica de quatro águas, laje com platibanda e caixa d'água, ou telha metálica.
+  - Há calçada de concreto em volta e, nas casas, muro com portão voltado para a via. As janelas acendem à noite.
+  - As peças são agrupadas por material em cada bloco do mapa.
+- **Baía do Rio.**
+  - A água fica restrita ao trecho da ponte, identificado pelo nome da via nos passos do roteamento, com terra firme antes e depois. Sem nome de ponte disponível, todo o percurso é tratado como baía, como antes.
+  - Os blocos retos de guarda-corpo de 42 m, que atravessavam a pista nas curvas, foram trocados por uma barreira contínua de concreto que acompanha a curva.
+- **Cockpit integrado.**
+  - A arte preenche toda a largura (`slice`). Na câmera interna, a banda inferior vira o painel digital curvo do carro (vidro, reflexo, perspectiva) e os instrumentos duplicados da arte vetorial são ocultados.
+  - O volante fica à frente do painel, e a cabine balança e inclina com a aceleração lateral.
+  - A câmera interna ganha inclinação e deslocamento de cabeça nas curvas.
+- **Áudio.**
+  - Motor em camadas (dente de serra, quadrada sub-oitava e harmônico), com saturação suave e filtro que abre com o acelerador. Somam-se ruído de admissão, chiado de pneu em curvas fortes, rodagem e vento mais presentes, tráfego amplificado e compressão de barramento.
+  - Trilha sonora original gerada em tempo real, com groove de bossa/samba: progressões com pad, baixo sincopado, clave, ganzá, bumbo suave e frases melódicas com eco. Botão "Trilha: on/off" nas configurações.
