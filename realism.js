@@ -485,10 +485,11 @@ surfaceAlbedo.rgb*=mix(vec3(1.0),tint,rmScale.y);}
    * Original artistic proportions, not manufacturer data. Returns null for bodies kept as-is. */
   const CAR_SECTIONS = {
     hatch: {
-      body: [[-0.5, 0.88, 0.2, 0.5], [-0.47, 0.97, 0.16, 0.565], [-0.36, 1, 0.15, 0.585], [0.1, 1, 0.15, 0.58], [0.29, 0.99, 0.16, 0.555], [0.44, 0.95, 0.18, 0.5], [0.5, 0.9, 0.21, 0.45]],
-      glass: [[-0.45, 0.8, 0.55, 0.59], [-0.37, 0.78, 0.555, 0.88], [-0.25, 0.775, 0.56, 0.955], [0.03, 0.775, 0.56, 0.955], [0.285, 0.83, 0.55, 0.575]],
-      roof: [[-0.3, 0.72, 0.915, 0.94], [-0.26, 0.755, 0.94, 0.972], [0.0, 0.755, 0.94, 0.972], [0.035, 0.72, 0.925, 0.948]],
-      mirror: [0.24, 0.6],
+      // Modern five-door hatch: rising beltline, raked windscreen, long roof falling to a short tilted tailgate.
+      body: [[-0.5, 0.88, 0.22, 0.56], [-0.465, 0.98, 0.17, 0.605], [-0.3, 1, 0.16, 0.6], [0.1, 1, 0.16, 0.58], [0.28, 0.99, 0.17, 0.56], [0.43, 0.95, 0.19, 0.52], [0.5, 0.88, 0.22, 0.47]],
+      glass: [[-0.44, 0.78, 0.6, 0.64], [-0.38, 0.765, 0.6, 0.86], [-0.3, 0.765, 0.595, 0.95], [0.06, 0.765, 0.58, 0.965], [0.29, 0.83, 0.56, 0.58]],
+      roof: [[-0.37, 0.68, 0.83, 0.86], [-0.33, 0.73, 0.885, 0.925], [-0.2, 0.745, 0.935, 0.975], [0.04, 0.745, 0.94, 0.972], [0.075, 0.7, 0.93, 0.955]],
+      mirror: [0.255, 0.62],
     },
     pickup: {
       body: [[-0.5, 0.9, 0.2, 0.5], [-0.47, 0.98, 0.17, 0.56], [-0.2, 1, 0.16, 0.575], [0.16, 1, 0.16, 0.57], [0.27, 0.99, 0.17, 0.56], [0.45, 0.96, 0.18, 0.52], [0.5, 0.92, 0.2, 0.48]],
@@ -1376,6 +1377,262 @@ void main(){
     return car.__glb;
   }
 
+  /* ---------- Detailed procedural fleet (original generic designs inspired by reference photos; no brands) ----------
+   * Part: [shape, w, h, l, x, y, z, color, tag, extra]. y from the ground, +Z forward, +X right (door side in Brazil).
+   * shapes: box, glass, chrome, cyl (axis Z), wheel (axis X), sphere, lamp (tag: head|brake|turnL|turnR|flash|glow), text. */
+  function busParts() {
+    const P = [], W = 2.55, L = 11.7, hz = L / 2, Y = "#f2c318", V = "#6b2f8f", K = "#15181b";
+    P.push(["box", W, 0.42, L - 0.2, 0, 0.58, 0, Y]);                       // yellow skirt
+    P.push(["box", W + 0.01, 0.62, L - 0.16, 0, 1.08, 0, V]);               // purple band
+    P.push(["glass", W - 0.04, 1.22, L - 0.5, 0, 1.99, -0.1, K]);          // window band
+    P.push(["box", W, 0.5, L - 0.18, 0, 2.85, 0, Y]);                       // upper body
+    P.push(["box", W - 0.12, 0.08, L - 0.5, 0, 3.12, 0, "#f6f3e8"]);       // roof
+    P.push(["box", 1.7, 0.32, 2.6, 0, 3.3, 0.8, "#d9d6cc"]);                 // roof A/C unit
+    for (let z = -hz + 1.1; z < hz - 1.6; z += 1.45) for (const sx of [-1, 1]) P.push(["box", 0.02, 1.2, 0.09, sx * (W / 2 + 0.005), 1.99, z, Y]); // window posts
+    // Front: raked windscreen, destination sign, bumper, lamps.
+    P.push(["glass", W - 0.18, 1.55, 0.08, 0, 1.95, hz - 0.02, "#1c262d"]);
+    P.push(["box", W - 0.3, 0.34, 0.06, 0, 2.95, hz + 0.02, K]);
+    P.push(["text", W - 0.5, 0.24, 0, 0, 2.95, hz + 0.06, "#ffb21c", "", { face: "+z", text: "000  ROTA BR", fg: "#ffb21c", bg: "#101214" }]);
+    P.push(["box", W + 0.04, 0.42, 0.22, 0, 0.52, hz + 0.02, "#1c1f22"]);
+    for (const sx of [-1, 1]) {
+      P.push(["lamp", 0.32, 0.16, 0.05, sx * 0.9, 0.9, hz + 0.03, "#fff1cf", "head"]);
+      P.push(["lamp", 0.14, 0.1, 0.05, sx * 1.12, 0.9, hz + 0.03, "#ffad23", sx < 0 ? "turnL" : "turnR"]);
+      P.push(["box", 0.06, 0.06, 0.5, sx * 1.35, 2.5, hz - 0.1, K]);       // mirror arm
+      P.push(["box", 0.08, 0.42, 0.22, sx * 1.42, 2.25, hz + 0.1, K]);     // mirror
+      P.push(["lamp", 0.2, 0.32, 0.05, sx * 1.05, 1.05, -hz - 0.03, "#ff2821", "brake"]);
+      P.push(["lamp", 0.2, 0.12, 0.05, sx * 1.05, 1.32, -hz - 0.03, "#ffad23", sx < 0 ? "turnL" : "turnR"]);
+    }
+    // Rear: window, engine grille, number.
+    P.push(["glass", W - 0.4, 0.8, 0.06, 0, 2.15, -hz - 0.02, K]);
+    P.push(["box", W - 0.6, 0.38, 0.05, 0, 1.25, -hz - 0.03, "#2a2e31"]);
+    P.push(["text", 1.3, 0.3, 0, 0, 2.95, -hz - 0.06, "#101214", "", { face: "-z", text: "000", fg: "#101214", bg: Y }]);
+    // Right-side doors (front and middle), side fleet numbers.
+    for (const z of [hz - 1.05, 0.2]) {
+      P.push(["glass", 0.06, 2.35, 1.15, W / 2 + 0.02, 1.55, z, "#1b2329"]);
+      P.push(["box", 0.07, 0.08, 1.2, W / 2 + 0.03, 2.75, z, Y]);
+      P.push(["box", 0.07, 2.4, 0.06, W / 2 + 0.03, 1.55, z, "#2b2f32"]);
+    }
+    for (const sx of [-1, 1]) P.push(["text", 2.4, 0.4, 0, sx * (W / 2 + 0.03), 1.08, -3.9, "#ffffff", "", { face: sx > 0 ? "+x" : "-x", text: "ROTA BR  2072", fg: "#ffffff", bg: V }]);
+    for (const [z, d] of [[hz - 2.25, 1.0], [-hz + 3.2, 1.0]]) for (const sx of [-1, 1]) {
+      P.push(["wheel", d, 0.3, d, sx * (W / 2 - 0.15), d / 2, z, "#16191b"]);
+      P.push(["box", 0.04, 0.12, 1.25, sx * (W / 2 + 0.005), 1.0, z, "#1d2124"]); // wheel-arch lip
+    }
+    return P;
+  }
+  function policeParts() {
+    const P = [], W = 1.95, L = 5.0, hz = L / 2, B1 = "#2b6fc7", WH = "#f3f4f2", K = "#16191c";
+    P.push(["box", W, 0.5, L - 0.2, 0, 0.66, 0, WH]);                  // white lower body
+    P.push(["box", W + 0.01, 0.34, L - 0.3, 0, 1.08, -0.05, B1]);       // blue shoulder
+    P.push(["box", W - 0.08, 0.2, 1.25, 0, 1.15, hz - 0.75, B1]);       // hood
+    P.push(["box", W + 0.02, 0.05, L - 0.4, 0, 0.92, 0, "#9aa3ab"]);     // grey stripe
+    P.push(["glass", W - 0.16, 0.62, 2.95, 0, 1.56, -0.45, "#1d2a33"]); // greenhouse
+    P.push(["box", W - 0.1, 0.1, 3.0, 0, 1.92, -0.45, B1]);             // roof
+    for (const z of [0.95, -0.2, -1.9]) for (const sx of [-1, 1]) P.push(["box", 0.06, 0.62, 0.12, sx * (W / 2 - 0.07), 1.56, z, B1]); // pillars
+    for (const z of [hz - 0.12, -hz + 0.1]) P.push(["box", W, 0.42, 0.24, 0, 0.62, z, K]); // bumpers
+    P.push(["box", 1.1, 0.3, 0.06, 0, 1.0, hz - 0.08, "#2a2f33"]);      // grille
+    P.push(["box", 1.4, 0.12, 0.1, 0, 0.62, hz + 0.08, "#0f1112"]);     // push bar
+    for (const sx of [-1, 1]) {
+      P.push(["lamp", 0.32, 0.14, 0.05, sx * 0.72, 1.05, hz - 0.06, "#fff1cf", "head"]);
+      P.push(["lamp", 0.16, 0.3, 0.05, sx * 0.86, 1.0, -hz + 0.06, "#ff2821", "brake"]);
+      P.push(["box", 0.16, 0.12, 0.2, sx * 1.04, 1.38, 0.95, K]);       // mirrors
+      P.push(["text", 1.0, 0.24, 0, sx * (W / 2 + 0.012), 0.72, -0.3, K, "", { face: sx > 0 ? "+x" : "-x", text: "POLÍCIA", fg: "#15181a", bg: WH }]);
+      P.push(["text", 0.42, 0.2, 0, sx * (W / 2 + 0.012), 1.1, -1.95, WH, "", { face: sx > 0 ? "+x" : "-x", text: "190", fg: "#ffffff", bg: B1 }]);
+    }
+    P.push(["box", 1.25, 0.1, 0.32, 0, 2.01, 0.2, K]);                  // light bar base
+    P.push(["lamp", 0.55, 0.13, 0.28, -0.32, 2.1, 0.2, "#ff3b30", "flash"]);
+    P.push(["lamp", 0.55, 0.13, 0.28, 0.32, 2.1, 0.2, "#2f7bff", "flash"]);
+    for (const x of [-0.84, 0.84]) for (const z of [1.55, -1.6]) P.push(["wheel", 0.78, 0.27, 0.78, x, 0.39, z, "#191c1f"]);
+    return P;
+  }
+  function ambulanceParts() {
+    const P = [], W = 2.05, L = 5.6, hz = L / 2, WH = "#f5f4ee", R = "#d23a33";
+    P.push(["box", W, 0.55, L - 0.2, 0, 0.7, 0, WH]);
+    P.push(["box", W, 1.55, L - 1.6, 0, 1.75, -0.7, WH]);               // box body
+    P.push(["box", W - 0.06, 0.95, 1.3, 0, 1.4, hz - 0.85, WH]);       // cab
+    P.push(["glass", W - 0.2, 0.62, 0.08, 0, 1.55, hz - 0.15, "#1d2a33"]);
+    for (const sx of [-1, 1]) P.push(["glass", 0.06, 0.5, 0.9, sx * (W / 2 + 0.005), 1.6, hz - 0.85, "#1d2a33"]);
+    P.push(["box", W + 0.02, 0.22, L - 0.25, 0, 1.08, 0, R]);
+    for (const sx of [-1, 1]) {
+      P.push(["text", 2.2, 0.36, 0, sx * (W / 2 + 0.015), 1.9, -0.8, R, "", { face: sx > 0 ? "+x" : "-x", text: "AMBULÂNCIA", fg: R, bg: WH }]);
+      P.push(["lamp", 0.28, 0.13, 0.05, sx * 0.72, 1.02, hz - 0.05, "#fff1cf", "head"]);
+      P.push(["lamp", 0.16, 0.32, 0.05, sx * 0.86, 1.1, -hz + 0.06, "#ff2821", "brake"]);
+    }
+    P.push(["box", 0.16, 0.66, 0.06, 0, 1.95, -hz + 0.04, R]); P.push(["box", 0.66, 0.16, 0.06, 0, 1.95, -hz + 0.03, R]);
+    P.push(["lamp", 1.3, 0.16, 0.3, 0, 2.62, -0.1, "#ff3b30", "flash"]);
+    P.push(["lamp", 1.0, 0.14, 0.24, 0, 1.94, hz - 0.75, "#ff3b30", "flash"]);
+    for (const x of [-0.86, 0.86]) for (const z of [1.75, -1.75]) P.push(["wheel", 0.74, 0.25, 0.74, x, 0.37, z, "#191c1f"]);
+    return P;
+  }
+  function tankerParts(W, L) {
+    const P = [], hz = L / 2, WH = "#f2f3f1", K = "#17191b", cabL = 2.25, cabZ = hz - cabL / 2;
+    P.push(["box", 0.9, 0.28, L - 0.6, 0, 0.95, -0.2, "#26292c"]);                     // chassis rails
+    P.push(["box", W, 1.25, cabL, 0, 1.75, cabZ, WH]);                                 // cab lower
+    P.push(["box", W - 0.04, 1.0, cabL - 0.15, 0, 2.85, cabZ - 0.05, WH]);             // cab upper
+    P.push(["box", W - 0.1, 0.32, cabL - 0.4, 0, 3.5, cabZ - 0.15, WH]);               // roof deflector
+    P.push(["glass", W - 0.25, 0.95, 0.08, 0, 2.75, hz - 0.03, "#1c2730"]);           // windscreen
+    P.push(["box", W - 0.1, 0.16, 0.2, 0, 3.32, hz + 0.02, K]);                      // sun visor
+    P.push(["box", 1.4, 0.55, 0.06, 0, 1.6, hz + 0.01, K]);                           // grille
+    P.push(["box", W + 0.04, 0.38, 0.28, 0, 0.92, hz + 0.02, "#d9dbd8"]);             // bumper
+    for (const sx of [-1, 1]) {
+      P.push(["glass", 0.06, 0.62, 0.9, sx * (W / 2 + 0.005), 2.8, cabZ + 0.35, "#1c2730"]);
+      P.push(["lamp", 0.34, 0.16, 0.05, sx * 0.88, 1.15, hz + 0.05, "#fff1cf", "head"]);
+      P.push(["lamp", 0.14, 0.12, 0.05, sx * 1.1, 1.15, hz + 0.05, "#ffad23", sx < 0 ? "turnL" : "turnR"]);
+      P.push(["box", 0.08, 0.5, 0.2, sx * (W / 2 + 0.22), 2.75, hz - 0.2, K]);       // mirrors
+      P.push(["chrome", 0.5, 0.5, 1.1, sx * (W / 2 - 0.3), 1.0, cabZ - 1.9, "#c9ccce"]); // fuel tanks
+      P.push(["lamp", 0.2, 0.14, 0.05, sx * 1.0, 1.0, -hz - 0.02, "#ff2821", "brake"]);
+      P.push(["box", 0.5, 0.45, 0.04, sx * 1.0, 0.55, -hz + 0.6, K]);                // mud flaps
+    }
+    // Stainless tank with bands, manway walkway and rear ladder.
+    const tankL = L - cabL - 0.6, tz = -hz + tankL / 2 + 0.25;
+    P.push(["cyl", 2.25, 0, tankL, 0, 2.35, tz, "#d6dadd", "steel"]);
+    for (let k = 0; k <= 4; k++) P.push(["cyl", 2.3, 0, 0.08, 0, 2.35, tz - tankL / 2 + (k * tankL) / 4, "#aeb3b6", "steel"]);
+    P.push(["box", 0.6, 0.06, tankL - 0.4, 0, 3.5, tz, "#9ea4a8"]);
+    for (const sx of [-1, 1]) P.push(["box", 0.04, 0.04, tankL - 0.4, sx * 0.32, 3.78, tz, "#c2c6c9"]);
+    P.push(["box", 0.4, 1.4, 0.06, 0.5, 2.3, -hz - 0.02, "#9ea4a8"]);
+    return P;
+  }
+  function deliveryMotoParts() {
+    const P = [], WH = "#eef0ee", K = "#17191b";
+    P.push(["box", 0.2, 0.36, 0.55, 0, 0.5, 0.0, "#5a5f62"]);                    // engine
+    P.push(["chrome", 0.08, 0.08, 0.8, 0.15, 0.38, -0.45, "#c9ccce"]);           // exhaust
+    P.push(["box", 0.3, 0.24, 0.5, 0, 0.95, 0.22, WH]);                          // tank
+    P.push(["box", 0.26, 0.1, 0.62, 0, 0.9, -0.28, K]);                           // seat
+    P.push(["box", 0.22, 0.16, 0.55, 0, 0.78, -0.55, WH]);                       // tail cowl
+    P.push(["box", 0.06, 0.62, 0.06, 0, 0.78, 0.66, "#b9bdc0"]);                // fork
+    P.push(["box", 0.66, 0.04, 0.05, 0, 1.12, 0.6, K]);                           // handlebar
+    P.push(["box", 0.18, 0.06, 0.4, 0, 0.62, 0.78, WH]);                         // front fender
+    for (const sx of [-1, 1]) P.push(["box", 0.03, 0.22, 0.03, sx * 0.28, 1.26, 0.6, K]);
+    P.push(["lamp", 0.2, 0.18, 0.08, 0, 1.02, 0.78, "#fff1cf", "head"]);
+    P.push(["lamp", 0.14, 0.07, 0.04, 0, 0.86, -0.85, "#ff2821", "brake"]);
+    // Delivery top box with reflective band.
+    P.push(["box", 0.55, 0.46, 0.5, 0, 1.28, -0.62, WH]);
+    for (let k = 0; k < 4; k++) P.push(["box", 0.56, 0.06, 0.13, 0, 1.38, -0.81 + k * 0.125, k % 2 ? "#ffffff" : "#d23a33"]);
+    return P;
+  }
+  function riderParts(y0 = 0) {
+    return [
+      ["box", 0.36, 0.5, 0.26, 0, y0 + 1.28, -0.12, "#1d2125"],      // jacket
+      ["box", 0.38, 0.14, 0.27, 0, y0 + 1.42, -0.12, "#e5d21f"],     // hi-vis band
+      ["box", 0.14, 0.42, 0.14, -0.13, y0 + 0.86, 0.05, "#d9dbd8"],  // legs
+      ["box", 0.14, 0.42, 0.14, 0.13, y0 + 0.86, 0.05, "#d9dbd8"],
+      ["box", 0.09, 0.36, 0.09, -0.23, y0 + 1.25, 0.18, "#1d2125"],  // arms
+      ["box", 0.09, 0.36, 0.09, 0.23, y0 + 1.25, 0.18, "#1d2125"],
+      ["sphere", 0.3, 0.32, 0.32, 0, y0 + 1.72, -0.08, "#2a2f34"],   // helmet
+      ["glass", 0.24, 0.1, 0.04, 0, y0 + 1.72, 0.08, "#4a5862"],
+    ];
+  }
+  function scooterParts() {
+    return [
+      ["wheel", 0.3, 0.1, 0.3, 0, 0.15, -0.45, "#202326"], ["wheel", 0.3, 0.1, 0.3, 0, 0.15, 0.48, "#202326"],
+      ["box", 0.24, 0.1, 0.95, 0, 0.24, 0, "#1d2023"],
+      ["lamp", 0.025, 0.04, 0.6, 0.125, 0.24, 0, "#2f7bff", "glow"], ["lamp", 0.025, 0.04, 0.6, -0.125, 0.24, 0, "#2f7bff", "glow"],
+      ["box", 0.05, 1.0, 0.05, 0, 0.75, 0.43, "#202326"], ["box", 0.52, 0.04, 0.05, 0, 1.24, 0.42, "#202326"],
+      ["lamp", 0.07, 0.07, 0.05, -0.06, 0.45, 0.5, "#ffefd0", "glow"], ["lamp", 0.07, 0.07, 0.05, 0.06, 0.45, 0.5, "#ffefd0", "glow"],
+      ["lamp", 0.08, 0.04, 0.03, 0, 0.32, -0.5, "#ff2821", "glow"],
+      ["box", 0.3, 0.5, 0.22, 0, 1.3, -0.05, "#1b1d20"],                 // jacket
+      ["box", 0.12, 0.6, 0.14, -0.08, 0.6, -0.02, "#a48d6b"], ["box", 0.12, 0.6, 0.14, 0.08, 0.6, 0.0, "#a48d6b"],
+      ["box", 0.08, 0.34, 0.08, -0.2, 1.25, 0.16, "#1b1d20"], ["box", 0.08, 0.34, 0.08, 0.2, 1.25, 0.16, "#1b1d20"],
+      ["sphere", 0.28, 0.3, 0.3, 0, 1.72, -0.02, "#4b5054"], ["glass", 0.22, 0.08, 0.04, 0, 1.7, 0.14, "#ff8a3d"],
+    ];
+  }
+  const DETAIL = { bus: busParts, police: policeParts, ambulance: ambulanceParts, scooter: scooterParts };
+  function textTexture(B, scene, spec) {
+    const t = new B.DynamicTexture("decal " + spec.text, { width: 512, height: 128 }, scene, true);
+    const c = t.getContext();
+    c.fillStyle = spec.bg || "#ffffff"; c.fillRect(0, 0, 512, 128);
+    c.fillStyle = spec.fg || "#000"; c.font = "bold 78px Arial, Helvetica, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
+    c.fillText(spec.text, 256, 68, 490);
+    t.update(true);
+    return t;
+  }
+  /* Builds parts under `parent`. env: {mat(name,color,metal,rough), lamp(name,color,glow), lamps:{head,brake,turnL,turnR}} */
+  function buildParts(B, scene, list, parent, env, name) {
+    const out = { meshes: [], flash: [] }, cache = {};
+    const matFor = (shape, color, tag) => {
+      if (shape === "lamp") {
+        if (env.lamps && env.lamps[tag]) return env.lamps[tag];
+        const k = "lamp" + color + tag;
+        if (!cache[k]) { cache[k] = env.lamp(name + " " + tag + color, color, tag === "glow" ? 0.9 : 0.2); if (tag === "flash") out.flash.push(cache[k]); }
+        return cache[k];
+      }
+      const k = shape + color + (tag || "");
+      if (!cache[k]) cache[k] = shape === "glass" ? env.mat("detail glass " + color, color, 0.35, 0.1) : shape === "chrome" || tag === "steel" ? env.mat("detail metal " + color, color, 0.95, tag === "steel" ? 0.18 : 0.12) : env.mat("detail " + color, color, 0.05, 0.55);
+      return cache[k];
+    };
+    for (const [shape, w, h, l, x, y, z, color, tag, extra] of list) {
+      let m;
+      if (shape === "wheel") {
+        m = B.MeshBuilder.CreateCylinder(name + " tyre", { diameter: w, height: h, tessellation: 20 }, scene);
+        m.rotation.z = Math.PI / 2;
+        const rim = B.MeshBuilder.CreateCylinder(name + " rim", { diameter: w * 0.58, height: h * 1.04, tessellation: 16 }, scene);
+        rim.rotation.z = Math.PI / 2; rim.parent = parent; rim.position.set(x, y, z); rim.material = matFor("chrome", "#aeb3b6");
+        out.meshes.push(rim);
+      } else if (shape === "cyl") {
+        m = B.MeshBuilder.CreateCylinder(name + " tank", { diameter: w, height: l, tessellation: 28 }, scene);
+        m.rotation.x = Math.PI / 2;
+      } else if (shape === "sphere") {
+        m = B.MeshBuilder.CreateSphere(name, { diameter: 1, segments: 10 }, scene);
+        m.scaling.set(w, h, l);
+      } else if (shape === "text") {
+        m = B.MeshBuilder.CreatePlane(name + " decal", { width: w, height: h }, scene);
+        const f = extra?.face || "+x";
+        m.rotation.y = f === "+x" ? -Math.PI / 2 : f === "-x" ? Math.PI / 2 : f === "-z" ? 0 : Math.PI;
+        const dm = env.mat("decal " + extra.text + extra.bg, "#ffffff", 0, 0.6);
+        if (!dm.albedoTexture) { dm.albedoTexture = textTexture(B, scene, extra); dm.emissiveColor = new B.Color3(0.08, 0.08, 0.08); }
+        if (extra.fg && /ffb21c/i.test(extra.fg)) { dm.emissiveTexture = dm.albedoTexture; dm.emissiveColor = new B.Color3(1, 0.8, 0.5); }
+        m.material = dm;
+      } else m = B.MeshBuilder.CreateBox(name, { width: w, height: h, depth: l }, scene);
+      m.parent = parent;
+      m.position.set(x, y, z);
+      if (!m.material) m.material = matFor(shape, color, tag);
+      m.isPickable = false;
+      out.meshes.push(m);
+    }
+    return out;
+  }
+  function detailModel(kind) { return DETAIL[kind] ? DETAIL[kind]() : null; }
+  /* Restyles a simulated vehicle (truck → tanker, moto → delivery motorcycle) keeping its simulated wheels and lamp materials. */
+  function restyleVehicle(B, scene, car, key, env) {
+    let list = null;
+    if (key === "truck") list = tankerParts(car.v.w, car.v.l);
+    else if (key === "moto") list = deliveryMotoParts().concat(car.rider ? [] : riderParts(0));
+    if (!list) return null;
+    const keep = new Set();
+    for (const w of car.wheels || []) for (const m of w.pivot.getChildMeshes(false)) keep.add(m);
+    if (car.rider) for (const m of car.rider.getChildMeshes ? car.rider.getChildMeshes(false) : []) keep.add(m);
+    const riderish = (m) => { for (let p = m.parent; p; p = p.parent) if (p.name === "rider posture") return true; return false; };
+    for (const m of car.shell.getChildMeshes(false)) if (!keep.has(m) && !riderish(m)) m.setEnabled(false);
+    const group = new B.TransformNode("detailed " + key, scene);
+    group.parent = car.shell;
+    group.position.y = -(car.v.h * 0.48);
+    const built = buildParts(B, scene, list, group, { ...env, lamps: { head: car.headMat, brake: car.brakeMat, turnL: car.turnMats?.[0], turnR: car.turnMats?.[1] } }, key);
+    for (const m of built.meshes) { m.receiveShadows = true; env.shadow?.addShadowCaster(m, false); }
+    atOrigin(B, car.root, () => batchChildren(B, group, env.shadow));
+    return group;
+  }
+
+  /* Wheel arches for loft bodies: wheels sit flush with the flank and a dark well frames each tyre. */
+  function wheelArches(B, scene, car, wellMat) {
+    if (!car || !car.wheels || !car.shell) return 0;
+    let n = 0;
+    for (const w of car.wheels) {
+      const meshes = w.spin.getChildMeshes(false);
+      if (!meshes.length) continue;
+      let half = 0.1;
+      for (const m of meshes) { m.refreshBoundingInfo(); const e = m.getBoundingInfo().boundingBox.extendSize; half = Math.max(half, Math.min(0.2, e.x * Math.abs(m.scaling.x || 1))); }
+      const side = Math.sign(w.x) || 1;
+      w.pivot.position.x = side * (car.v.w / 2 - half + 0.035);
+      const disc = B.MeshBuilder.CreateDisc("wheel well", { radius: car.r * 1.16, tessellation: 28, sideOrientation: B.Mesh.DOUBLESIDE }, scene);
+      disc.parent = car.shell;
+      disc.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+      disc.position.set(side * (car.v.w / 2 + 0.006), w.rest + 0.03, w.z);
+      disc.material = wellMat;
+      disc.isPickable = false;
+      n++;
+    }
+    return n;
+  }
+
   /* Babylon wiring: post-processing, sky, sky-lit reflections, per-frame atmosphere. */
   function setup(B, scene, camera, sun, ambient, options = {}) {
     const engine = scene.getEngine(),
@@ -1570,7 +1827,7 @@ void main(){
     };
   }
 
-  const api = { mappedTunnelEnvelope, tunnelEnvelope, attachModel, pickModel, buildingKit, mergeBuildings, archetype, enhanceStructures, terrainMaterial, createHills, scatterVegetation, governStep, optimizeModel, batchChildren, carSections, surfacePixels, profile, skyPalette, chaseStep, wrap, setup, createShadows, crown, optimizeVehicle, enhanceSurfaces };
+  const api = { wheelArches, detailModel, buildParts, restyleVehicle, riderParts, mappedTunnelEnvelope, tunnelEnvelope, attachModel, pickModel, buildingKit, mergeBuildings, archetype, enhanceStructures, terrainMaterial, createHills, scatterVegetation, governStep, optimizeModel, batchChildren, carSections, surfacePixels, profile, skyPalette, chaseStep, wrap, setup, createShadows, crown, optimizeVehicle, enhanceSurfaces };
   if (typeof module === "object" && module.exports) module.exports = api;
   root.RotaRealism = api;
 })(typeof window !== "undefined" ? window : globalThis);

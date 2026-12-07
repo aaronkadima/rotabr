@@ -589,3 +589,15 @@ A preparação dos veículos de tráfego cede o controle ao navegador entre lote
 - **Áudio.**
   - Motor em camadas (dente de serra, quadrada sub-oitava e harmônico), com saturação suave e filtro que abre com o acelerador. Somam-se ruído de admissão, chiado de pneu em curvas fortes, rodagem e vento mais presentes, tráfego amplificado e compressão de barramento.
   - Trilha sonora original gerada em tempo real, com groove de bossa/samba: progressões com pad, baixo sincopado, clave, ganzá, bumbo suave e frases melódicas com eco. Botão "Trilha: on/off" nas configurações.
+
+## DEV 0.99.1 — frota procedural redesenhada a partir de fotos de referência
+
+- **Modelos GLB fora do padrão.** Desativados por padrão: na integração, havia pneus fora do eixo, carros com a orientação invertida e o ônibus sem troca. Os modelos continuam no repositório e podem ser testados com `?glb=on`.
+- **Ônibus invisível (bug antigo).** Os ônibus do tráfego usavam um "modelo de vida" sem peças definidas e ficavam invisíveis. Agora há um ônibus urbano de piso alto com saia amarela, faixa roxa, faixa de janelas escura, teto claro com unidade de ar-condicionado e duas portas à direita. Tem também para-brisa, letreiro de destino iluminado, espelhos em haste, lanternas, número de frota e caixas de roda.
+- **Viatura.** SUV azul e branca com faixa cinza, giroflex vermelho e azul, para-choque de impulsão, "POLÍCIA" nas portas e "190" no paralama. Sem brasões nem emblemas.
+- **Ambulância.** Furgão com baú, faixa vermelha, "AMBULÂNCIA" nas laterais, cruz traseira e giroflex.
+- **Caminhão.** Passa a ser um caminhão-tanque: cabine avançada branca com defletor, para-sol e grade, tanque cilíndrico de aço inox com cintas, passarela e escada, tanques de combustível cromados e para-lamas. Lanternas, faróis e setas usam os materiais do simulador, então freio e pisca continuam funcionando.
+- **Moto.** Vira uma moto de entrega: motor, escapamento cromado, garfo, para-lama, faróis e baú branco com faixa refletiva. As motos do tráfego ganham piloto com faixa de alta visibilidade.
+- **Patinete elétrico** (atores urbanos). Deck escuro com fitas de LED azuis, coluna alta, faróis duplos, lanterna e piloto de capacete com viseira.
+- **Hatch.** Linha de cintura ascendente, capô mais alto, para-brisa inclinado, teto que se estende sobre a coluna B e tampa traseira curta. As rodas ficam alinhadas ao paralama, com caixas de roda escuras (vale também para van e picape).
+- Todos os desenhos são genéricos e originais, inspirados em proporções de fotos de referência, sem marcas, logotipos ou brasões.

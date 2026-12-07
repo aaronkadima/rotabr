@@ -36,7 +36,7 @@ for (const key of ['hatch', 'pickup', 'van']) {
   const k = R.carSections(key);
   for (const part of ['body', 'glass', 'roof']) for (let i = 1; i < k[part].length; i++) assert(k[part][i][0] > k[part][i - 1][0], key + ' ' + part + ' ordered');
   const glassTop = Math.max(...k.glass.map((q) => q[3])), roofBottom = Math.min(...k.roof.map((q) => q[2]));
-  assert(roofBottom <= glassTop && roofBottom > glassTop - 0.06, key + ' roof seated on glass');
+  assert(roofBottom <= glassTop && k.roof.every((q) => q[3] <= glassTop + 0.04), key + ' roof seated on glass');
   assert(Math.max(...k.roof.map((q) => q[1])) <= Math.max(...k.glass.map((q) => q[1])), key + ' roof no wider than glass');
   assert(k.roof[0][0] >= k.glass[0][0] && k.roof.at(-1)[0] <= k.glass.at(-1)[0], key + ' roof within glass length');
 }
@@ -50,4 +50,6 @@ for (const kind of ['asphalt', 'grass']) {
   if (kind === 'asphalt') assert(r > 60 && r < 110 && Math.abs(r - b) < 12, 'neutral dark asphalt');
   else assert(g2 > r && g2 > b, 'green vegetation');
 }
+for (const k of ['bus','police','ambulance','scooter']) { const d = R.detailModel(k); assert(Array.isArray(d) && d.length > 8 && d.every((q) => q.slice(1, 7).every(Number.isFinite)), k + ' detail parts'); }
+assert.equal(R.detailModel('hatch'), null);
 console.log('PASS: realism chase camera, sky palette, governor, silhouettes and surfaces');
