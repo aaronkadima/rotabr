@@ -39,7 +39,7 @@ jobs:
       - name: Checkout development
         uses: actions/checkout@v4
         with:
-          ref: a44428c1fb4daa88e8d435af9075131b51a741fb
+          ref: 7e9ad1c0017ab090722e938947c848f7fed4488b
           path: development
       - uses: actions/setup-node@v4
         with:
@@ -56,6 +56,7 @@ jobs:
           mkdir -p site/dev
           cp production/{index.html,style.css,game.js,infra.js,road.js} site/
           cp development/{index.html,style.css,game.js,infra.js,road.js,rules.js,context.js,geomap.js,routing.js,life.js,clearance.js,transit.js,cockpit.js,mirrors.js,services.js,vehicle-ui.js,visuals.js,marine.js,custom-route.js,atlas.js,mobile-ui.js,career.js,explore.js,fleet.js,company.js,journey.js,models.js,audio.js,mobility.js,driver.js,staff.js,incidents.js,dynamics.js,realism.js} site/dev/
+          cp -r development/assets site/dev/assets
           touch site/.nojekyll
       - name: Restore validated geographic route cache
         uses: actions/cache@v4
