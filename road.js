@@ -228,12 +228,36 @@ function guidedMove(state,control,dt,geometry,vehicle){
  const {s,offset,speed}=state,curve=geometry.curvature(s),grip=control.grip,cap=control.autoBrake?Math.min(vehicle.max,...[0,8,18,32].map(d=>laneLimit(geometry.curvature(clamp(s+Math.sign(speed||1)*d,0,geometry.length)),grip))):vehicle.max;
  let nv=clamp(speed+control.accel*dt,-5,cap);if(control.brake&&Math.abs(nv)<.18)nv=0;
  const lateral=Number.isFinite(control.lateralVelocity)?clamp(control.lateralVelocity,-Math.min(3.2,Math.abs(nv)*.18),Math.min(3.2,Math.abs(nv)*.18)):clamp(control.steer,-1,1)*Math.min(3.2,Math.abs(nv)*.18);
- const halfWidth=geometry.halfWidth||3.6;let nextOffset=geometry.ramps?offset+lateral*dt:clamp(offset+lateral*dt,-halfWidth+vehicle.w/2+.12,halfWidth-vehicle.w/2-.12);
+ const halfWidth=geometry.halfWidth||3.6;let nextOffset=geometry.ramps?offset+lateral*dt:clamp(offset+lateral*dt,-halfWidth-(geometry.extraLeft||0)+vehicle.w/2+.12,halfWidth+(geometry.extraRight||0)-vehicle.w/2-.12);
  if(geometry.loop){nextOffset=clamp(nextOffset,vehicle.w/2+.12,halfWidth-vehicle.w/2-.12);const raw=s+nv*dt/Math.max(.55,1-curve*nextOffset);return {s:wrapS(raw,geometry.length),offset:nextOffset,speed:nv,laps:(state.laps||0)+(raw>=geometry.length&&nv>0?1:0)}}
  let ns=clamp(s+nv*dt/(Math.max(.55,1-curve*nextOffset)),0,geometry.length);
  if(ns===0||ns===geometry.length)nv=0;
  const next={s:ns,offset:nextOffset,speed:nv};return geometry.ramps?rampDrive(state,next,control,vehicle,!!geometry.reconnect):next
 }
+/* Two-way driving on the guided corridor. dir=-1 travels against the route's s axis: the move is solved in a
+ * mirrored frame (s'=L-s, offset'=-offset, curvature'=-curvature) so the right-hand lane stays the legal one. */
+function guidedMoveDir(state,control,dt,geometry,vehicle){
+ const dir=state.dir===-1&&!geometry.ramps&&!geometry.loop?-1:1;
+ if(dir===1){const n=guidedMove(state,control,dt,geometry,vehicle);if(state.dir)n.dir=1;return n}
+ const L=geometry.length,m=guidedMove({...state,s:L-state.s,offset:-state.offset},control,dt,{...geometry,extraRight:geometry.extraLeft||0,extraLeft:geometry.extraRight||0,curvature:x=>-geometry.curvature(clamp(L-x,0,L))},vehicle);
+ return {...m,s:L-m.s,offset:-m.offset,dir:-1}
+}
+/* U-turn ("retorno"): a timed 180° arc from the current lane to the mirrored lane of the opposite carriageway. */
+const UTURN={duration:3.4,radius:2.6,speed:2.2};
+function uTurnStart(state,geometry,vehicle){
+ const dir=state.dir===-1?-1:1,half=geometry.halfWidth||3.6,lane=clamp(Math.max(1.6,Math.abs(state.offset)),1.2,half-vehicle.w/2-.12);
+ const s0=clamp(state.s,UTURN.radius+1,geometry.length-UTURN.radius-1);
+ return {...state,s:s0,speed:UTURN.speed,dir,turn:{t:0,from:state.offset,to:-dir*lane,s0,dir0:dir}}
+}
+function uTurnStep(state,dt){
+ const k=state.turn,t=Math.min(1,k.t+dt/UTURN.duration),e=t*t*(3-2*t),th=Math.PI*e;
+ const s=k.s0+k.dir0*UTURN.radius*Math.sin(th),offset=k.from+(k.to-k.from)*(1-Math.cos(th))/2;
+ if(t>=1)return {...state,s:k.s0,offset:k.to,speed:1.4,dir:-k.dir0,turn:null,yawAdd:k.dir0>0?Math.PI:0};
+ return {...state,s,offset,speed:UTURN.speed,turn:{...k,t},yawAdd:(k.dir0>0?0:Math.PI)-th}
+}
+/* Roadside pull-in bay ("baia/recuo") for loading stops: full width over the platform, linear tapers at both ends. */
+function bayWidth(bays,s){let w=0;for(const b of bays||[]){const d=Math.abs(s-b.s),core=b.length/2-b.taper;if(d<=core)w=Math.max(w,b.width);else if(d<core+b.taper)w=Math.max(w,b.width*(1-(d-core)/b.taper))}return w}
+function travelYaw(state){return state.turn?(state.yawAdd||0):state.dir===-1?Math.PI:0}
 /* Estimated longitudinal profile from a terrain DEM; not surveyed pavement elevations. */
 function elevationProfile(values,length,limit=.12){
  if(!Array.isArray(values)||values.length<2||values.length>360||!values.every(v=>Number.isFinite(v)&&v>=-500&&v<=9000)||!Number.isFinite(length)||length<=0||!Number.isFinite(limit)||limit<=0||limit>.3)throw Error('Perfil DEM inválido');
@@ -246,5 +270,5 @@ function elevationProfile(values,length,limit=.12){
 }
 function profileAt(p,s){if(!p||!Number.isFinite(s))return null;const f=clamp(s,0,p.length)/p.spacing,i=Math.min(p.heights.length-2,Math.floor(f));return p.heights[i]+(p.heights[i+1]-p.heights[i])*(f-i)}
 function profileGraphic(p){const fmt=v=>v.toFixed(2),range=Math.max(1,p.maximum-p.minimum);return p.heights.map((v,i)=>fmt(4+232*i/(p.samples-1))+','+fmt(55-47*(v-p.minimum)/range)).join(' ')}
-const api={crossingBridge,bridgeParts,tunnelRanges,tunnelSections,elevationProfile,profileAt,profileGraphic,STRUCTURES,structureHeight,structureAt,structureEvents,LOOP,loopPose,loopNodes,wrapS,loopGap,loopSeparation,loopTraffic,loopTargets,RAMPS,BRANCH,BRANCHES,NETWORK_END,RETURN,RETURN_A,returnSpec,congestionLevel,mergeQueues,variableMessages,connectedPlans,networkMetrics,prepareNetworkTraffic,branchCenter,branchHeading,branchDistance,branchSpec,shortestPath,networkPlans,networkPlan,auxiliaryAt,rampDrive,smooth,wrapAngle,laneLimit,safeGap,trafficControl,laneChangePlan,trafficPlan,guidedMove};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaRoad=api;
+const api={crossingBridge,bridgeParts,tunnelRanges,tunnelSections,elevationProfile,profileAt,profileGraphic,STRUCTURES,structureHeight,structureAt,structureEvents,LOOP,loopPose,loopNodes,wrapS,loopGap,loopSeparation,loopTraffic,loopTargets,RAMPS,BRANCH,BRANCHES,NETWORK_END,RETURN,RETURN_A,returnSpec,congestionLevel,mergeQueues,variableMessages,connectedPlans,networkMetrics,prepareNetworkTraffic,branchCenter,branchHeading,branchDistance,branchSpec,shortestPath,networkPlans,networkPlan,auxiliaryAt,rampDrive,smooth,wrapAngle,laneLimit,safeGap,trafficControl,laneChangePlan,trafficPlan,guidedMove,guidedMoveDir,UTURN,uTurnStart,bayWidth,uTurnStep,travelYaw};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RotaRoad=api;
 })(typeof window!=="undefined"?window:globalThis);

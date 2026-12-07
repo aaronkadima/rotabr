@@ -81,3 +81,12 @@ const {bridge:b,tunnel:t}=R.STRUCTURES;assert.equal(R.structureHeight(b.start),0
 {for(const w of [7.8,12,24])for(const l of [2,8,12]){const a=R.bridgeParts(w,l);assert.equal(a.length,5);assert(a.filter(p=>p.kind==='parapet').every(p=>Math.abs(p.x)-p.w/2>=3.6-1e-9));assert(a.filter(p=>p.kind!=='parapet').every(p=>p.y+p.h/2<=1e-9));assert(a.every(p=>p.l>=l));}assert.deepEqual(R.bridgeParts(3,8),[]);assert.deepEqual(R.bridgeParts(8,Infinity),[]);console.log('PASS: common bridge section, unobstructed carriageway and deck below road')}
 
 {const project=p=>({s:p.z,d:Math.abs(p.x),offset:p.x}),tangent=()=>({x:0,z:1});for(const low of [false,true]){const a=R.crossingBridge([{x:-42,z:50},{x:42,z:50}],project,tangent,low);assert(a.length>0&&a.length<=12);assert(a.every(q=>q.lift===6.2&&q.length<=12));assert(a.some(q=>q.support));assert(a.filter(q=>q.support).every(q=>Math.abs((q.a.x+q.b.x)/2)>=9));assert(a.every((q,i)=>!i||Math.abs(q.a.x-a[i-1].b.x)<1e-9));}assert.deepEqual(R.crossingBridge([{x:15,z:0},{x:15,z:80}],project,tangent),[]);assert.deepEqual(R.crossingBridge([{x:0,z:0},{x:0,z:80}],project,tangent),[]);assert.deepEqual(R.crossingBridge([{x:-400,z:50},{x:400,z:50}],project,tangent),[]);console.log('PASS: transverse bridge classification, continuous segments and supports outside carriageway')}
+{const geo={curvature:()=>0,length:500,halfWidth:3.6},veh={max:30,w:1.8};
+let st=R.uTurnStart({s:100,offset:1.8,speed:1},geo,veh);assert.equal(st.turn.to,-1.8);
+for(let i=0;i<200&&st.turn;i++)st=R.uTurnStep(st,1/30);assert.equal(st.dir,-1);assert(Math.abs(st.offset+1.8)<1e-9);assert(Math.abs(R.travelYaw(st)-Math.PI)<1e-9);
+const before=st.s;for(let i=0;i<60;i++)st=R.guidedMoveDir(st,{accel:2,steer:0,grip:1,brake:false},1/30,geo,veh);assert(st.s<before,'dir -1 travels toward s=0');assert.equal(st.dir,-1);
+// steering right in own frame moves toward route-left (more negative offset)
+const r=R.guidedMoveDir({...st,speed:10},{accel:0,steer:1,grip:1},1/30,geo,veh);assert(r.offset<st.offset);
+const bays=[{s:200,length:58,taper:13,width:3.4}];assert.equal(R.bayWidth(bays,200),3.4);assert.equal(R.bayWidth(bays,240),0);assert(R.bayWidth(bays,200+22.5)>0&&R.bayWidth(bays,222.5)<3.4);
+const n=R.guidedMove({s:200,offset:5,speed:3},{accel:0,steer:1,grip:1},1,{...geo,extraRight:3.4},veh);assert(n.offset>3.6-.9,'bay widens the right clamp');
+console.log('PASS: U-turn to the opposite carriageway, mirrored two-way guidance and roadside stop bays')}

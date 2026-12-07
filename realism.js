@@ -813,25 +813,40 @@ attribute vec3 position;
 uniform mat4 world,viewProjection;
 varying vec3 vW;
 void main(){vec4 w=world*vec4(position,1.0);vW=w.xyz;gl_Position=viewProjection*w;}`;
+  /* Water: 9 directional swells with irrational ratios + 2 octaves of gradient noise for breakup. Each octave fades with its
+   * projected pixel footprint (distance-based LOD), which removes the moiré stripes the regular sinusoids produced far away. */
   const WATER_FRAGMENT = `precision highp float;
 varying vec3 vW;
 uniform vec3 cam,sunDir,sunCol,zenith,horizon,deep,fogCol;
 uniform float time,wind,fogDensity,daylight;
-vec2 wave(vec2 p,vec2 d,float f,float a,float s){float ph=dot(p,d)*f+time*s;return d*cos(ph)*a*f;}
+float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+vec2 grad(vec2 p){float a=6.2831*hash(p);return vec2(cos(a),sin(a));}
+vec3 gnoise(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*f*(f*(f*6.0-15.0)+10.0),du=30.0*f*f*(f*(f-2.0)+1.0);
+ vec2 ga=grad(i),gb=grad(i+vec2(1,0)),gc=grad(i+vec2(0,1)),gd=grad(i+vec2(1,1));
+ float va=dot(ga,f),vb=dot(gb,f-vec2(1,0)),vc=dot(gc,f-vec2(0,1)),vd=dot(gd,f-vec2(1,1));
+ return vec3(va+u.x*(vb-va)+u.y*(vc-va)+u.x*u.y*(va-vb-vc+vd),ga+u.x*(gb-ga)+u.y*(gc-ga)+u.x*u.y*(ga-gb-gc+gd)+du*(u.yx*(va-vb-vc+vd)+vec2(vb,vc)-va));}
+vec2 wave(vec2 p,float ang,float f,float a,float s,float fp){vec2 d=vec2(cos(ang),sin(ang));float lod=1.0-smoothstep(0.18,0.55,f*fp);float ph=dot(p,d)*f+time*s;return d*cos(ph)*a*f*lod;}
 void main(){
- vec2 p=vW.xz;float w=0.4+wind*0.03;
- vec2 g=wave(p,normalize(vec2(1.0,0.3)),0.21,0.30*w,1.3)+wave(p,normalize(vec2(-0.4,1.0)),0.37,0.17*w,1.9)
-  +wave(p,normalize(vec2(0.7,-0.8)),0.9,0.06*w,2.7)+wave(p,normalize(vec2(-1.0,-0.2)),2.1,0.02*w,4.1)
-  +wave(p,normalize(vec2(0.2,1.0)),4.7,0.008*w,6.3);
+ vec2 p=vW.xz;float dist=length(cam-vW);float fp=dist*0.0022+0.002;float w=0.45+wind*0.035;
+ vec2 g=vec2(0.0);
+ g+=wave(p,0.29,0.115,0.42*w,0.95,fp);g+=wave(p,1.93,0.173,0.30*w,1.17,fp);g+=wave(p,-0.71,0.251,0.20*w,1.41,fp);
+ g+=wave(p,2.61,0.389,0.12*w,1.76,fp);g+=wave(p,0.97,0.613,0.07*w,2.21,fp);g+=wave(p,-1.88,0.947,0.045*w,2.73,fp);
+ g+=wave(p,1.37,1.531,0.026*w,3.47,fp);g+=wave(p,-0.33,2.417,0.015*w,4.31,fp);g+=wave(p,2.23,3.761,0.008*w,5.37,fp);
+ vec2 q=p*0.11+vec2(time*0.031,-time*0.017);vec3 n1=gnoise(q);vec3 n2=gnoise(q*2.71+vec2(-time*0.05,time*0.04));
+ g+=n1.yz*0.11*(1.0-smoothstep(0.25,0.7,0.11*fp*8.0))*w*1.6+n2.yz*0.30*(1.0-smoothstep(0.25,0.7,0.3*fp*8.0))*w*0.9;
  vec3 n=normalize(vec3(-g.x,1.0,-g.y));
+ n=normalize(mix(n,vec3(0,1,0),smoothstep(250.0,1400.0,dist)*0.75));
  vec3 v=normalize(cam-vW);
- float fres=0.02+0.98*pow(1.0-max(dot(n,v),0.0),5.0);
- vec3 r=reflect(-v,n);r.y=abs(r.y);
- vec3 sky=mix(horizon,zenith,pow(clamp(r.y,0.0,1.0),0.42));
- vec3 h=normalize(sunDir+v);float spec=pow(max(dot(n,h),0.0),420.0)*60.0+pow(max(dot(n,h),0.0),60.0)*0.6;
- vec3 body=deep*(0.35+0.65*daylight)*(0.75+0.25*n.y);
- vec3 col=mix(body,sky,fres)+sunCol*spec*daylight;
- float d=length(cam-vW);float f=exp(-pow(d*fogDensity,2.0));
+ float ndv=max(dot(n,v),0.0),fres=0.02+0.98*pow(1.0-ndv,5.0);fres=clamp(fres,0.0,0.8);
+ vec3 r=reflect(-v,n);r.y=max(r.y,0.0);
+ vec3 sky=mix(horizon,zenith,pow(clamp(r.y,0.0,1.0),0.45));
+ vec3 h=normalize(sunDir+v);float nh=max(dot(n,h),0.0);float spec=pow(nh,700.0)*70.0+pow(nh,90.0)*0.5;
+ float crest=clamp(length(g)*1.6-0.12,0.0,1.0);
+ vec3 shallow=vec3(0.05,0.20,0.20);
+ vec3 body=mix(deep,shallow,0.35*crest+0.25*pow(1.0-ndv,2.0))*(0.32+0.68*daylight);
+ vec3 col=mix(body,sky*(0.55+0.45*daylight),fres)+sunCol*spec*daylight*(1.0-smoothstep(600.0,2000.0,dist)*0.6);
+ col+=vec3(0.9,0.95,1.0)*smoothstep(0.55,0.95,crest)*0.08*(1.0-smoothstep(60.0,260.0,dist));
+ float f=exp(-pow(dist*fogDensity,2.0));
  gl_FragColor=vec4(mix(fogCol,col,f),1.0);
 }`;
   function waterMaterial(B, scene) {
@@ -842,7 +857,7 @@ void main(){
       uniforms: ["world", "viewProjection", "cam", "sunDir", "sunCol", "zenith", "horizon", "deep", "fogCol", "time", "wind", "fogDensity", "daylight"],
     });
     m.backFaceCulling = false;
-    m.setColor3("deep", new B.Color3(0.012, 0.055, 0.07));
+    m.setColor3("deep", new B.Color3(0.01, 0.06, 0.075));
     return m;
   }
   /* Concrete quay walls with fenders and bollards wherever a land slab meets the navigable canal. */
@@ -975,6 +990,8 @@ void main(){
     industrial: ["#ffffff", "#e8ecef", "#dfe7e9", "#f0ede6"],
     civic: ["#efe6cf", "#f3eee2", "#e3dccb"],
   };
+  /* Facade variants per archetype (index 0 is the original tile). Picked per building from OSM building:material or the id seed. */
+  const VARIANTS = { house: ["plain", "grille", "shutters", "brick"], apartment: ["balcony", "pastilha", "glassrail", "brise", "brick", "band"], shop: ["plain", "rollup", "awning", "brick"], office: ["curtain", "green", "concrete", "bronze"], industrial: ["plain", "block"], civic: ["plain", "arches"] };
   const FLOOR = { house: 3.0, apartment: 2.9, shop: 3.2, office: 3.6, industrial: 3.0, civic: 3.6 };
   const BAY = { house: 3.2, apartment: 3.0, shop: 3.4, office: 3.0, industrial: 3.0, civic: 3.6 };
   function canvasTexture(B, scene, name, size, draw, opts = {}) {
@@ -995,7 +1012,9 @@ void main(){
     }
   }
   /* Draws a 4x4 (bays x floors) facade tile; `lit` draws the night emissive variant. */
-  function drawFacade(type, ground, lit) {
+  function drawFacade(type, ground, lit, variant = 0) {
+    const vname = (VARIANTS[type] || ["plain"])[variant] || "plain";
+    if (variant > 0) return drawVariant(type, ground, lit, vname);
     return (c, S) => {
       const cell = S / 4;
       let st = (type.length * 131 + (ground ? 7 : 3)) >>> 0;
@@ -1053,6 +1072,87 @@ void main(){
       }
     };
   }
+  function drawVariant(type, ground, lit, v) {
+    return (c, S) => {
+      const cell = S / 4;
+      let st = (type.length * 977 + v.length * 131 + (ground ? 11 : 5)) >>> 0;
+      const rnd = () => ((st = (st * 1664525 + 1013904223) >>> 0) / 4294967296);
+      const bg = { brick: "#a65a3e", pastilha: "#d9dcd8", concrete: "#a9a8a2", block: "#c2c0b8", green: "#3c5d55", bronze: "#4a3e33", band: "#ecebe6", brise: "#e6e2d8", glassrail: "#efede8", arches: "#efe4c8", grille: "#ece6d6", shutters: "#f0e7cf", rollup: "#e7e2d6", awning: "#eee8db" }[v] || "#e9e5dc";
+      c.fillStyle = lit ? "#000" : bg; c.fillRect(0, 0, S, S);
+      if (!lit) {
+        if (v === "brick") for (let y = 0; y < S; y += 6) for (let x = (y / 6) % 2 ? -6 : 0; x < S; x += 12) { const k = 150 + ((x * 7 + y * 3) % 40); c.fillStyle = `rgb(${k},${k * 0.52},${k * 0.38})`; c.fillRect(x + 1, y + 1, 10, 4); }
+        else if (v === "pastilha") for (let y = 0; y < S; y += 4) for (let x = 0; x < S; x += 4) { const k = 200 + ((x * 13 + y * 7) % 30); c.fillStyle = `rgb(${k - 8},${k},${k + 4})`; c.fillRect(x, y, 3, 3); }
+        else if (v === "block") for (let y = 0; y < S; y += 10) for (let x = (y / 10) % 2 ? -10 : 0; x < S; x += 20) { c.strokeStyle = "rgba(0,0,0,0.18)"; c.strokeRect(x + 0.5, y + 0.5, 20, 10); }
+        speckle(c, S, 0.06, v.length * 7);
+      }
+      const glass = (x, y, w, h, on, warm = true, tintG) => {
+        if (lit) { if (on) { c.fillStyle = warm ? "#ffcf86" : "#a9c3d9"; c.fillRect(x + 1, y + 1, w - 2, h - 2); } return; }
+        const g = c.createLinearGradient(x, y, x + w, y + h);
+        const t = tintG || ["#334552", "#5d7484", "#2a3640"];
+        g.addColorStop(0, t[0]); g.addColorStop(0.5, t[1]); g.addColorStop(1, t[2]);
+        c.fillStyle = g; c.fillRect(x, y, w, h);
+      };
+      const frame = (x, y, w, h, col = "#f4f4f2", t = 2) => { if (lit) return; c.strokeStyle = col; c.lineWidth = t; c.strokeRect(x, y, w, h); };
+      const fill = (col, x, y, w, h) => { if (!lit) { c.fillStyle = col; c.fillRect(x, y, w, h); } };
+      for (let fy = 0; fy < 4; fy++) for (let bx = 0; bx < 4; bx++) {
+        const x = bx * cell, y = fy * cell, on = rnd() < 0.34;
+        if (ground) {
+          fill("rgba(0,0,0,0.12)", x, y + cell * 0.84, cell, cell * 0.16);
+          if (type === "shop" || v === "rollup" || v === "awning") {
+            const sign = ["#c0392b", "#1f6fb2", "#2e8b57", "#d4a017", "#6c3483", "#e67e22"][(bx + v.length) % 6];
+            fill(sign, x, y + cell * 0.04, cell, cell * 0.15);
+            if (!lit) { c.fillStyle = "rgba(255,255,255,0.85)"; for (let k = 0; k < 4; k++) c.fillRect(x + cell * (0.15 + k * 0.18), y + cell * 0.09, cell * 0.12, cell * 0.04); }
+            if (v === "rollup" && bx % 2 === 0) { fill("#a3a8aa", x + 3, y + cell * 0.22, cell - 6, cell * 0.78); if (!lit) for (let r = 0; r < cell * 0.78; r += 3) { c.fillStyle = "rgba(0,0,0,0.18)"; c.fillRect(x + 3, y + cell * 0.22 + r, cell - 6, 1); } }
+            else { glass(x + 3, y + cell * 0.24, cell - 6, cell * 0.74, true, true); frame(x + 3, y + cell * 0.24, cell - 6, cell * 0.74, "#3c3f41", 2); }
+            if (v === "awning" && !lit) for (let k = 0; k < 6; k++) { c.fillStyle = k % 2 ? "#ffffff" : sign; c.fillRect(x + (k * cell) / 6, y + cell * 0.19, cell / 6, cell * 0.07); }
+          } else if (type === "house") {
+            if (bx === 1) { fill("#5a3d27", x + cell * 0.3, y + cell * 0.25, cell * 0.4, cell * 0.75); }
+            else if (bx === 3) { fill("#3f4447", x + 3, y + cell * 0.28, cell - 6, cell * 0.72); if (!lit) for (let r = 5; r < cell - 6; r += 5) { c.fillStyle = "#24282a"; c.fillRect(x + r, y + cell * 0.28, 2, cell * 0.72); } }
+            else { glass(x + cell * 0.22, y + cell * 0.3, cell * 0.56, cell * 0.4, on); if (!lit) for (let r = 0; r < cell * 0.56; r += 5) { c.fillStyle = "#1f2224"; c.fillRect(x + cell * 0.22 + r, y + cell * 0.3, 1.5, cell * 0.4); } }
+          } else if (bx === 1) { glass(x + cell * 0.1, y + cell * 0.18, cell * 0.8, cell * 0.82, true, true); frame(x + cell * 0.1, y + cell * 0.18, cell * 0.8, cell * 0.82, "#2b2f31", 3); }
+          else { glass(x + cell * 0.18, y + cell * 0.28, cell * 0.64, cell * 0.32, on); frame(x + cell * 0.18, y + cell * 0.28, cell * 0.64, cell * 0.32, "#f0f0ee", 2); }
+          continue;
+        }
+        if (v === "curtain" || v === "green" || v === "bronze") {
+          const tg = v === "green" ? ["#284a44", "#4f7d72", "#21403a"] : v === "bronze" ? ["#3b3029", "#6d5b4b", "#2c241f"] : undefined;
+          glass(x + 1, y + 2, cell - 2, cell - 4, on, false, tg);
+          fill(v === "bronze" ? "#2a221c" : "#9aa6ae", x, y, 2, cell); fill(v === "green" ? "#cfd8d4" : "#7f8a91", x, y + cell - 5, cell, 5);
+          continue;
+        }
+        if (v === "concrete") { glass(x + cell * 0.18, y + cell * 0.2, cell * 0.64, cell * 0.56, on, false); fill("rgba(0,0,0,0.25)", x + cell * 0.18, y + cell * 0.2, cell * 0.64, 4); continue; }
+        if (v === "glassrail") {
+          glass(x + cell * 0.08, y + cell * 0.12, cell * 0.84, cell * 0.62, on);
+          fill("rgba(225,235,240,0.55)", x, y + cell * 0.62, cell, cell * 0.3); fill("#d8dcdc", x, y + cell * 0.6, cell, 3); fill("rgba(0,0,0,0.25)", x, y + cell * 0.92, cell, cell * 0.08);
+          continue;
+        }
+        if (v === "brise") {
+          glass(x + cell * 0.14, y + cell * 0.22, cell * 0.72, cell * 0.5, on);
+          if (!lit) for (let k = 0; k < 6; k++) { c.fillStyle = "#cfc9bc"; c.fillRect(x + (k * cell) / 6, y, cell * 0.06, cell); c.fillStyle = "rgba(0,0,0,0.18)"; c.fillRect(x + (k * cell) / 6 + cell * 0.06, y, 2, cell); }
+          continue;
+        }
+        if (v === "band") {
+          fill(["#2f6f8f", "#3b7d4a", "#a3473b", "#c08a2c"][fy % 4], x, y + cell * 0.78, cell, cell * 0.22);
+          glass(x + cell * 0.12, y + cell * 0.2, cell * 0.76, cell * 0.48, on); frame(x + cell * 0.12, y + cell * 0.2, cell * 0.76, cell * 0.48, "#f4f4f2", 2);
+          continue;
+        }
+        if (v === "arches") {
+          if (!lit) { c.fillStyle = "#dccfae"; c.fillRect(x, y, 4, cell); }
+          glass(x + cell * 0.25, y + cell * 0.3, cell * 0.5, cell * 0.55, on);
+          if (!lit) { c.fillStyle = bg; c.beginPath(); c.moveTo(x + cell * 0.25, y + cell * 0.3); c.lineTo(x + cell * 0.25, y + cell * 0.42); c.quadraticCurveTo(x + cell * 0.5, y + cell * 0.12, x + cell * 0.75, y + cell * 0.42); c.lineTo(x + cell * 0.75, y + cell * 0.3); c.closePath(); c.fill(); c.strokeStyle = "#f6f0de"; c.lineWidth = 4; c.beginPath(); c.moveTo(x + cell * 0.23, y + cell * 0.44); c.quadraticCurveTo(x + cell * 0.5, y + cell * 0.1, x + cell * 0.77, y + cell * 0.44); c.stroke(); }
+          continue;
+        }
+        if (v === "shutters") {
+          glass(x + cell * 0.3, y + cell * 0.3, cell * 0.4, cell * 0.42, on);
+          if (!lit) for (const sx of [0.14, 0.7]) { c.fillStyle = ["#2f6b4a", "#2b5d8a", "#7a3b2e"][fy % 3]; c.fillRect(x + cell * sx, y + cell * 0.3, cell * 0.16, cell * 0.42); for (let r = 2; r < cell * 0.42; r += 4) { c.fillStyle = "rgba(0,0,0,0.25)"; c.fillRect(x + cell * sx, y + cell * 0.3 + r, cell * 0.16, 1); } }
+          continue;
+        }
+        // grille / pastilha / brick / block / rollup / awning upper floors: framed windows with bars or plain
+        glass(x + cell * 0.2, y + cell * 0.28, cell * 0.6, cell * 0.44, on); frame(x + cell * 0.2, y + cell * 0.28, cell * 0.6, cell * 0.44, v === "brick" ? "#e9e3d6" : "#f4f4f2", 3);
+        if (!lit && (v === "grille" || v === "rollup")) for (let r = 4; r < cell * 0.6; r += 6) { c.fillStyle = "#2b2b2b"; c.fillRect(x + cell * 0.2 + r, y + cell * 0.28, 1.5, cell * 0.44); }
+        if (!lit && v === "pastilha" && bx % 2 === 1) { c.fillStyle = "rgba(80,90,96,0.35)"; c.fillRect(x + cell * 0.08, y + cell * 0.74, cell * 0.84, cell * 0.2); }
+      }
+    };
+  }
   function drawRoof(kind) {
     return (c, S) => {
       if (kind === "tile") {
@@ -1086,17 +1186,24 @@ void main(){
   function buildingMaterials(B, scene, low) {
     if (scene.__rotaBuildingMats) return scene.__rotaBuildingMats;
     const size = low ? 256 : 512, mats = { facade: {}, ground: {} };
+    mats.facadeV = {}; mats.groundV = {};
     for (const type of Object.keys(PAINT)) for (const ground of [false, true]) {
-      const name = "rota facade " + type + (ground ? " ground" : "");
-      const m = new B.PBRMaterial(name, scene);
-      m.albedoTexture = canvasTexture(B, scene, name + " albedo", size, drawFacade(type, ground, false));
-      m.emissiveTexture = canvasTexture(B, scene, name + " lit", low ? 128 : 256, drawFacade(type, ground, true));
-      m.emissiveColor = new B.Color3(0, 0, 0);
-      m.albedoColor = B.Color3.White();
-      m.metallic = type === "office" ? 0.35 : 0;
-      m.roughness = type === "office" ? 0.22 : type === "industrial" ? 0.55 : 0.82;
-      m.backFaceCulling = false;
-      (ground ? mats.ground : mats.facade)[type] = m;
+      const list = [], nv = low ? Math.min(2, VARIANTS[type].length) : VARIANTS[type].length;
+      for (let vi = 0; vi < nv; vi++) {
+        const vn = VARIANTS[type][vi], name = "rota facade " + type + (vi ? " " + vn : "") + (ground ? " ground" : "");
+        const m = new B.PBRMaterial(name, scene);
+        m.albedoTexture = canvasTexture(B, scene, name + " albedo", ground ? Math.min(size, 256) : size, drawFacade(type, ground, false, vi));
+        m.emissiveTexture = canvasTexture(B, scene, name + " lit", low ? 128 : 256, drawFacade(type, ground, true, vi));
+        m.emissiveColor = new B.Color3(0, 0, 0);
+        m.albedoColor = B.Color3.White();
+        const glassy = type === "office" && vn !== "concrete";
+        m.metallic = glassy ? 0.4 : 0;
+        m.roughness = glassy ? 0.2 : type === "industrial" ? 0.55 : vn === "pastilha" ? 0.5 : 0.82;
+        m.backFaceCulling = false;
+        list.push(m);
+      }
+      (ground ? mats.groundV : mats.facadeV)[type] = list;
+      (ground ? mats.ground : mats.facade)[type] = list[0];
     }
     const mk = (name, kind, rough, metal = 0, scale = 1) => {
       const m = new B.PBRMaterial(name, scene);
@@ -1159,6 +1266,13 @@ void main(){
     return m;
   }
   /* opts: {id, pts:[{x,z}], base (absolute y), height, kind, tags, roadDist(x,z)->m, low, seed}. Returns meshes. */
+  const NAMED_COLOURS = { white: "#f2f2ee", beige: "#e3d6b8", cream: "#efe6cc", grey: "#a9aaa6", gray: "#a9aaa6", lightgrey: "#c8c8c4", darkgrey: "#6d6e6b", red: "#b2493c", brown: "#8a5c3c", yellow: "#ecd27a", orange: "#e39a4e", pink: "#e7b3b0", blue: "#7fa3c8", lightblue: "#b6cfe3", green: "#8fb38a", lightgreen: "#c2dcb4", black: "#3a3b3c", tan: "#d2b48c", salmon: "#ee9e86", maroon: "#7d3a33" };
+  function colourOf(v) {
+    if (!v || typeof BABYLON === "undefined") return null;
+    const k = String(v).trim().toLowerCase().replace(/[\s_-]/g, "");
+    const hex = NAMED_COLOURS[k] || (/^#?[0-9a-f]{6}$/.test(k) ? (k[0] === "#" ? k : "#" + k) : /^#?[0-9a-f]{3}$/.test(k) ? "#" + k.replace("#", "").split("").map((q) => q + q).join("") : null);
+    try { return hex ? BABYLON.Color3.FromHexString(hex) : null; } catch (e) { return null; }
+  }
   function buildingKit(B, scene, opts) {
     const mats = buildingMaterials(B, scene, !!opts.low);
     let pts = opts.pts.map((p) => [p.x, p.z]);
@@ -1169,7 +1283,18 @@ void main(){
     const H = opts.height, y0 = opts.base, type = archetype(opts.kind, opts.tags, H, area);
     let st = (Number(String(opts.id).replace(/\D/g, "").slice(-8)) || 1) * 2654435761 >>> 0;
     const rnd = () => ((st = (st * 1664525 + 1013904223) >>> 0) / 4294967296);
-    const paint = B.Color3.FromHexString(PAINT[type][Math.floor(rnd() * PAINT[type].length)]), tint = [paint.r, paint.g, paint.b];
+    const tg = opts.tags || {}, mat = String(tg["building:material"] || tg["building:facade:material"] || "").toLowerCase();
+    const fv = mats.facadeV[type], gv = mats.groundV[type], names = VARIANTS[type].slice(0, fv.length);
+    let vi = Math.floor(rnd() * fv.length);
+    if (/brick/.test(mat) && names.includes("brick")) vi = names.indexOf("brick");
+    else if (/glass/.test(mat) && names.includes("curtain")) vi = names.indexOf("curtain");
+    else if (/concrete/.test(mat) && names.includes("concrete")) vi = names.indexOf("concrete");
+    else if (/tile|ceramic/.test(mat) && names.includes("pastilha")) vi = names.indexOf("pastilha");
+    const hasShop = !!(tg.shop || tg.amenity || tg.office || /^(retail|commercial)$/.test(String(tg.building || "")));
+    let gi = hasShop && gv.length > 1 ? 1 + Math.floor(rnd() * (gv.length - 1)) : Math.min(vi, gv.length - 1);
+    const named = colourOf(tg["building:colour"]);
+    const paint = named || B.Color3.FromHexString(PAINT[type][Math.floor(rnd() * PAINT[type].length)]);
+    const bright = 0.9 + rnd() * 0.16, tint = ["brick", "green", "bronze", "curtain", "concrete"].includes(names[vi]) && !named ? [bright, bright, bright] : [paint.r * bright, paint.g * bright, paint.b * bright].map((q) => Math.min(1.1, q));
     const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length, cz = pts.reduce((s, p) => s + p[1], 0) / pts.length;
     const out = [], fl = FLOOR[type], bay = BAY[type];
     const groundH = type === "industrial" ? Math.min(H, 4.5) : Math.min(H, type === "house" ? fl : fl + 0.4);
@@ -1191,12 +1316,13 @@ void main(){
       if (H > groundH + 0.05) quad(walls.up, y0 + groundH, y0 + H, (groundH / fl) / 4, (H / fl) / 4);
     }
     const name = "OSM building " + opts.id;
-    const wg = meshFrom(B, scene, name, walls.gr, mats.ground[type], tint); if (wg) out.push(wg);
-    const wu = meshFrom(B, scene, name, walls.up, mats.facade[type], tint); if (wu) out.push(wu);
+    const wg = meshFrom(B, scene, name, walls.gr, gv[gi] || mats.ground[type], tint); if (wg) out.push(wg);
+    const wu = meshFrom(B, scene, name, walls.up, fv[vi] || mats.facade[type], tint); if (wu) out.push(wu);
     // Roof.
     const top = y0 + H, roofTris = [];
     const convexFromCentre = pts.every((a, i) => { const b = pts[(i + 1) % pts.length]; return (b[0] - a[0]) * (cz - a[1]) - (b[1] - a[1]) * (cx - a[0]) > 0; });
-    if (type === "house" && convexFromCentre && pts.length <= 14 && area < 450) {
+    const shape = String(tg["roof:shape"] || ""), pitched = /^(gabled|hipped|pyramidal|half-hipped)$/.test(shape);
+    if ((type === "house" || pitched) && shape !== "flat" && convexFromCentre && pts.length <= 14 && area < (pitched ? 900 : 450)) {
       const rise = clamp(0.2 * Math.sqrt(area), 1.1, 3.4), eave = 0.45;
       const ex = pts.map(([x, z]) => { const dx = x - cx, dz = z - cz, l = Math.hypot(dx, dz) || 1; return [x + (dx / l) * eave, z + (dz / l) * eave]; });
       const apex = [cx, top + rise, cz];
@@ -1209,11 +1335,13 @@ void main(){
         const slant = Math.hypot((a[0] + b[0]) / 2 - cx, (a[1] + b[1]) / 2 - cz, rise);
         roofTris.push({ p: [A, Bv, apex], uv: [[0, 0], [L / 1.6, 0], [L / 3.2, slant / 1.6]], n });
       }
-      const r = meshFrom(B, scene, "OSM roof " + opts.id, roofTris, mats.tile, [1, 1, 1]); if (r) out.push(r);
+      const rc = colourOf(tg["roof:colour"]), rt = rc ? [rc.r / 0.64, rc.g / 0.33, rc.b / 0.2].map((q) => clamp(q, 0.3, 1.6)) : [[1, 1, 1], [0.9, 0.86, 0.84], [1.05, 0.98, 0.92], [0.62, 0.74, 0.92], [0.78, 0.72, 0.7]][Math.floor(rnd() * 5)];
+      const r = meshFrom(B, scene, "OSM roof " + opts.id, roofTris, mats.tile, rt); if (r) out.push(r);
     } else {
       const roofMat = type === "industrial" ? mats.metal : mats.flat, sc = type === "industrial" ? 6 : 8;
+      const rcf = colourOf(tg["roof:colour"]);
       for (const [a, b, c] of earClip(pts)) roofTris.push({ p: [[pts[a][0], top + 0.02, pts[a][1]], [pts[b][0], top + 0.02, pts[b][1]], [pts[c][0], top + 0.02, pts[c][1]]], uv: [[pts[a][0] / sc, pts[a][1] / sc], [pts[b][0] / sc, pts[b][1] / sc], [pts[c][0] / sc, pts[c][1] / sc]], n: [0, 1, 0] });
-      const r = meshFrom(B, scene, "OSM roof " + opts.id, roofTris, roofMat, [1, 1, 1]); if (r) out.push(r);
+      const r = meshFrom(B, scene, "OSM roof " + opts.id, roofTris, roofMat, rcf ? [rcf.r / 0.56, rcf.g / 0.56, rcf.b / 0.55].map((q) => clamp(q, 0.3, 1.6)) : [0.85 + rnd() * 0.25, 0.85 + rnd() * 0.25, 0.85 + rnd() * 0.25]); if (r) out.push(r);
       if (type !== "industrial" && type !== "office") {
         // Parapet (platibanda) around the flat roof, painted like the facade.
         const par = [];
