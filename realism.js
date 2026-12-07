@@ -1377,162 +1377,269 @@ void main(){
     return car.__glb;
   }
 
+  /* Rounded hull: rounded-rectangle cross-section (corner R, tumblehome taper) extruded along Z with rounded plan corners (Rz).
+   * A band [y0,y1] clamps the same section so stacked liveries share one continuous curved surface. */
+  function hullGeometry(o) {
+    const W = o.W, H = o.H, L = o.L, R = Math.min(o.R ?? 0.25, W / 2 - 0.01, H / 2 - 0.01), Rz = Math.min(o.Rz ?? 0.4, L / 2 - 0.01, W / 2 - 0.01);
+    const y0 = clamp(o.y0 ?? 0, 0, H), y1 = clamp(o.y1 ?? H, y0 + 0.001, H), taper = o.taper || 0, seg = o.seg || 6, nz = o.nz || 16;
+    const loop = [];
+    const corner = (cx, cy, a0) => { for (let i = 0; i <= seg; i++) { const a = a0 + (i / seg) * Math.PI / 2; loop.push([cx + R * Math.cos(a), cy + R * Math.sin(a)]); } };
+    corner(W / 2 - R, R, -Math.PI / 2); corner(W / 2 - R, H - R, 0); corner(-W / 2 + R, H - R, Math.PI / 2); corner(-W / 2 + R, R, Math.PI);
+    const prof = loop.map(([x, y]) => { const yc = clamp(y, y0, y1); return [x * (1 - taper * smooth(0.45, 1, yc / H)), yc]; });
+    const zs = [];
+    for (let i = 0; i <= nz; i++) { const t = i / nz; zs.push(-L / 2 + Rz * (1 - Math.cos((t * Math.PI) / 2)) * (i <= nz / 2 ? 1 : 0)); }
+    const stations = [];
+    const capN = Math.max(3, Math.ceil(nz / 4));
+    for (let i = 0; i <= capN; i++) stations.push(-L / 2 + Rz * (1 - Math.cos((i / capN) * Math.PI / 2)));
+    for (let i = 1; i < nz - 2 * capN; i++) stations.push(-L / 2 + Rz + ((L - 2 * Rz) * i) / (nz - 2 * capN));
+    for (let i = capN; i >= 0; i--) stations.push(L / 2 - Rz * (1 - Math.cos((i / capN) * Math.PI / 2)));
+    const pos = [], idx = [], P = prof.length;
+    for (const z of stations) {
+      const d = Math.max(0, Math.abs(z) - (L / 2 - Rz)), hw = W / 2 - Rz + Math.sqrt(Math.max(0, Rz * Rz - d * d)), k = hw / (W / 2);
+      const hk = o.heightAt ? o.heightAt(z) : 1;
+      for (const [x, y] of prof) pos.push(x * k, y * hk, z);
+    }
+    const S = stations.length, lid = [];
+    const flat = (j) => { const ya = prof[j][1], yb = prof[(j + 1) % P][1]; return ya === yb && (ya === y1 && y1 < H || ya === y0 && y0 > 0); };
+    for (let i = 1; i < S; i++) for (let j = 0; j < P; j++) {
+      const a = (i - 1) * P + j, b = (i - 1) * P + ((j + 1) % P), c = i * P + j, d = i * P + ((j + 1) % P);
+      (flat(j) ? lid : idx).push(a, c, b, b, c, d);
+    }
+    for (const [st, flip] of [[0, false], [S - 1, true]]) {
+      let cx = 0, cy = 0;
+      for (let j = 0; j < P; j++) { cx += pos[(st * P + j) * 3]; cy += pos[(st * P + j) * 3 + 1]; }
+      const c = pos.length / 3; pos.push(cx / P, cy / P, stations[st]);
+      for (let j = 0; j < P; j++) { const a = st * P + j, b = st * P + ((j + 1) % P); if (flip) idx.push(c, a, b); else idx.push(c, b, a); }
+    }
+    return { pos, idx, lid };
+  }
+  function hullMesh(B, scene, name, o) {
+    const g = hullGeometry(o), nrm = [];
+    B.VertexData.ComputeNormals(g.pos, g.idx, nrm);
+    // Ensure outward orientation (Babylon left-handed winding).
+    let dot = 0; for (let i = 0; i < nrm.length; i += 3) dot += nrm[i] * g.pos[i] + nrm[i + 1] * (g.pos[i + 1] - (o.H || 1) / 2);
+    if (dot < 0) { for (let i = 0; i < g.idx.length; i += 3) { const t = g.idx[i + 1]; g.idx[i + 1] = g.idx[i + 2]; g.idx[i + 2] = t; } for (let i = 0; i < nrm.length; i++) nrm[i] = -nrm[i]; }
+    const vd = new B.VertexData(); vd.positions = g.pos; vd.indices = g.idx; vd.normals = nrm;
+    const m = new B.Mesh(name, scene); vd.applyToMesh(m);
+    if (g.lid.length && o.lidMat !== undefined) {
+      const lv = new B.VertexData(), ln = []; lv.positions = g.pos; lv.indices = g.lid; B.VertexData.ComputeNormals(g.pos, g.lid, ln); lv.normals = ln;
+      const l = new B.Mesh(name + " lid", scene); lv.applyToMesh(l); l.parent = m; l.material = o.lidMat; l.isPickable = false; m.__lid = l;
+    }
+    return m;
+  }
+  /* Rounded human figure built from joints (capsules between joints, so limbs always connect).
+   * pose: drive | ride | stand. Local origin = hip centre on the seat/deck; +Z forward. */
+  const POSES = {
+    //        pelvis      neck            head            shoulderX  elbow            hand            knee            foot
+    drive: { neck: [0, 0.6, -0.1], head: [0, 0.8, -0.08], elbow: [0.24, 0.32, 0.2], hand: [0.17, 0.46, 0.46], knee: [0.12, 0.12, 0.46], foot: [0.13, -0.3, 0.6] },
+    ride:  { neck: [0, 0.58, 0.18], head: [0, 0.76, 0.27], elbow: [0.27, 0.3, 0.4], hand: [0.3, 0.33, 0.64], knee: [0.17, 0.08, 0.4], foot: [0.16, -0.38, 0.32] },
+    stand: { neck: [0, 0.62, 0.06], head: [0, 0.81, 0.09], elbow: [0.23, 0.3, 0.2], hand: [0.22, 0.17, 0.37], knee: [0.11, -0.4, 0.06], foot: [0.12, -0.84, 0.02] },
+  };
+  function humanFigure(B, scene, parent, o = {}) {
+    const root = new B.TransformNode("person", scene);
+    root.parent = parent; root.position.set(o.x || 0, o.y || 0, o.z || 0);
+    const k = o.scale || 1, env = o.env, P = POSES[o.pose] || POSES.drive;
+    const M = (c, r = 0.75, m = 0.02) => env.mat("figure " + c, c, m, r);
+    const jacket = M(o.jacket || "#2f3d4a"), pants = M(o.pants || "#25292e"), skin = M(o.skin || "#b98a63", 0.7), hair = M("#231a14", 0.85);
+    const V = (a, sx = 1) => new B.Vector3(a[0] * sx * k, a[1] * k, a[2] * k);
+    const parts = [];
+    const limb = (n, a, b, r, mat) => {
+      const d = b.subtract(a), len = d.length();
+      const c = B.MeshBuilder.CreateCapsule("person " + n, { radius: r * k, height: len + 2 * r * k, tessellation: 10, subdivisions: 1, capSubdivisions: 3 }, scene);
+      c.parent = root; c.position = a.add(b).scale(0.5); c.material = mat;
+      const up = B.Vector3.Up(), dn = d.normalize(), axis = B.Vector3.Cross(up, dn), ang = Math.acos(clamp(B.Vector3.Dot(up, dn), -1, 1));
+      if (axis.length() > 1e-5) c.rotationQuaternion = B.Quaternion.RotationAxis(axis.normalize(), ang);
+      parts.push(c); return c;
+    };
+    const ball = (n, p, d, mat, sc) => { const m = B.MeshBuilder.CreateSphere("person " + n, { diameter: d * k, segments: 12 }, scene); m.parent = root; m.position = p; if (sc) m.scaling.set(...sc); m.material = mat; parts.push(m); return m; };
+    const neck = V(P.neck), head = V(P.head), pelvis = V([0, 0.05, 0]);
+    // torso: tapered (chest wider than waist) via two capsules
+    limb("torso", pelvis, neck.add(new B.Vector3(0, -0.06 * k, 0)), 0.15, jacket).scaling.x = 1.35;
+    ball("hips", V([0, 0.02, 0]), 0.3, pants, [1.25, 0.7, 0.9]);
+    for (const sx of [-1, 1]) {
+      const sh = V([0.19, P.neck[1] - 0.07, P.neck[2] - 0.02], sx), hip = V([0.1, 0, 0.02], sx);
+      ball("shoulder", sh, 0.15, jacket);
+      limb("upper arm", sh, V(P.elbow, sx), 0.052, jacket);
+      limb("forearm", V(P.elbow, sx), V(P.hand, sx), 0.045, jacket);
+      ball("hand", V(P.hand, sx), 0.085, skin);
+      limb("thigh", hip, V(P.knee, sx), 0.07, pants);
+      limb("shin", V(P.knee, sx), V(P.foot, sx), 0.058, pants);
+      ball("shoe", V(P.foot, sx).add(new B.Vector3(0, -0.02 * k, 0.05 * k)), 0.12, M("#141618", 0.6), [0.9, 0.6, 1.7]);
+    }
+    limb("neck", neck.add(new B.Vector3(0, -0.04 * k, 0)), head.add(new B.Vector3(0, -0.06 * k, 0)), 0.05, skin);
+    ball("head", head, 0.22, skin, [0.92, 1.06, 1]);
+    if (o.helmet) {
+      ball("helmet", head.add(new B.Vector3(0, 0.025 * k, -0.01 * k)), 0.3, M(o.helmet, 0.3, 0.2), [1, 0.96, 1.1]);
+      const v = ball("visor", head.add(new B.Vector3(0, 0.005 * k, 0.085 * k)), 0.24, M(o.visor || "#22303a", 0.12, 0.5), [0.95, 0.55, 0.6]);
+      v.material.alpha = 1;
+    } else ball("hair", head.add(new B.Vector3(0, 0.035 * k, -0.02 * k)), 0.235, hair, [0.98, 0.9, 1.02]);
+    if (o.wheel) {
+      const w = B.MeshBuilder.CreateTorus("person steering wheel", { diameter: 0.38 * k, thickness: 0.035 * k, tessellation: 20 }, scene);
+      w.parent = root; w.position = V([0, P.hand[1] - 0.02, P.hand[2] - 0.02]); w.rotation.x = -1.1; w.material = M("#16181a", 0.5); parts.push(w);
+    }
+    for (const m of parts) m.isPickable = false;
+    return { root, meshes: parts };
+  }
+  /* Seats a rounded driver in the procedural cars (hatch/van/pickup). Seat derived from the cabin layout in game.js:
+   * local y(f) = f*h - 0.48h; Brazil drives on the right so the driver sits on the left (-X). */
+  const SEATS = { hatch: [0.3, -0.075], van: [0.31, 0.13], pickup: [0.32, -0.005] };
+  const JACKETS = ["#2f3d4a", "#6a2f2f", "#3d5a3a", "#d8d6cf", "#24272b", "#7a6a4a", "#40507a"];
+  let seatN = 0;
+  function seatDriver(B, scene, car, key, env) {
+    const seat = SEATS[key];
+    if (!seat || !car.shell) return null;
+    const v = car.v, n = seatN++;
+    const f = humanFigure(B, scene, car.shell, { env, pose: "drive", wheel: true, x: -0.215 * v.w, y: seat[0] * v.h - 0.48 * v.h, z: seat[1] * v.l, jacket: JACKETS[n % JACKETS.length], skin: ["#b98a63", "#8a5a3c", "#e0b896", "#5e3b26"][n % 4], scale: key === "van" ? 1.02 : 0.97 });
+    atOrigin(B, car.root, () => batchChildren(B, f.root, null));
+    for (const m of f.root.getChildMeshes(false)) { m.isPickable = false; m.receiveShadows = true; }
+    return f.root;
+  }
   /* ---------- Detailed procedural fleet (original generic designs inspired by reference photos; no brands) ----------
    * Part: [shape, w, h, l, x, y, z, color, tag, extra]. y from the ground, +Z forward, +X right (door side in Brazil).
    * shapes: box, glass, chrome, cyl (axis Z), wheel (axis X), sphere, lamp (tag: head|brake|turnL|turnR|flash|glow), text. */
+  const H_ = (W, H, L, x, y, z, color, o = {}, tag = "") => ["hull", W, H, L, x, y, z, color, tag, o];
+  const PERSON = (x, y, z, jacket, pose = "drive", o = {}) => ["person", o.scale || 1, 0, 0, x, y, z, jacket, pose, o];
+  function wells(list, W, wheels, r) { for (const [x, z] of wheels) list.push(["disc", r * 1.18, 0, 0, Math.sign(x) * (W / 2 + 0.012), r, z, "#0b0d0e", "", { face: x > 0 ? "+x" : "-x" }]); }
   function busParts() {
-    const P = [], W = 2.55, L = 11.7, hz = L / 2, Y = "#f2c318", V = "#6b2f8f", K = "#15181b";
-    P.push(["box", W, 0.42, L - 0.2, 0, 0.58, 0, Y]);                       // yellow skirt
-    P.push(["box", W + 0.01, 0.62, L - 0.16, 0, 1.08, 0, V]);               // purple band
-    P.push(["glass", W - 0.04, 1.22, L - 0.5, 0, 1.99, -0.1, K]);          // window band
-    P.push(["box", W, 0.5, L - 0.18, 0, 2.85, 0, Y]);                       // upper body
-    P.push(["box", W - 0.12, 0.08, L - 0.5, 0, 3.12, 0, "#f6f3e8"]);       // roof
-    P.push(["box", 1.7, 0.32, 2.6, 0, 3.3, 0.8, "#d9d6cc"]);                 // roof A/C unit
-    for (let z = -hz + 1.1; z < hz - 1.6; z += 1.45) for (const sx of [-1, 1]) P.push(["box", 0.02, 1.2, 0.09, sx * (W / 2 + 0.005), 1.99, z, Y]); // window posts
-    // Front: raked windscreen, destination sign, bumper, lamps.
-    P.push(["glass", W - 0.18, 1.55, 0.08, 0, 1.95, hz - 0.02, "#1c262d"]);
-    P.push(["box", W - 0.3, 0.34, 0.06, 0, 2.95, hz + 0.02, K]);
-    P.push(["text", W - 0.5, 0.24, 0, 0, 2.95, hz + 0.06, "#ffb21c", "", { face: "+z", text: "000  ROTA BR", fg: "#ffb21c", bg: "#101214" }]);
-    P.push(["box", W + 0.04, 0.42, 0.22, 0, 0.52, hz + 0.02, "#1c1f22"]);
+    const P = [], W = 2.55, L = 11.7, hz = L / 2, Y = "#f2c318", V = "#6b2f8f", base = { R: 0.3, Rz: 0.5, taper: 0.05, nz: 22 }, y0 = 0.32, H = 2.85;
+    P.push(H_(W, H, L, 0, y0, 0, Y, { ...base, y0: 0, y1: 0.46 }));
+    P.push(H_(W, H, L, 0, y0, 0, V, { ...base, y0: 0.46, y1: 1.06 }));
+    P.push(H_(W + 0.012, H, L + 0.012, 0, y0, 0, "#1b262e", { ...base, y0: 1.06, y1: 2.32 }, "glass"));
+    P.push(H_(W, H, L, 0, y0, 0, Y, { ...base, y0: 2.32, y1: H }));
+    P.push(H_(1.75, 0.34, 2.7, 0, y0 + H - 0.06, 0.8, "#dcd9cf", { R: 0.14, Rz: 0.3 }));                  // roof A/C pod
+    for (let z = -hz + 1.25; z < hz - 1.8; z += 1.5) for (const sx of [-1, 1]) P.push(["box", 0.02, 1.2, 0.08, sx * (W / 2 - 0.02), y0 + 1.69, z, Y]);
+    P.push(["box", W - 0.5, 0.32, 0.04, 0, y0 + 2.58, hz + 0.01, "#101214"]);
+    P.push(["text", W - 0.7, 0.22, 0, 0, y0 + 2.58, hz + 0.035, "#ffb21c", "", { face: "+z", text: "000  ROTA BR", fg: "#ffb21c", bg: "#101214" }]);
+    P.push(H_(W + 0.03, 0.38, 0.3, 0, 0.3, hz - 0.1, "#1b1e21", { R: 0.12, Rz: 0.14 }));
+    P.push(H_(W + 0.03, 0.38, 0.3, 0, 0.3, -hz + 0.1, "#1b1e21", { R: 0.12, Rz: 0.14 }));
     for (const sx of [-1, 1]) {
-      P.push(["lamp", 0.32, 0.16, 0.05, sx * 0.9, 0.9, hz + 0.03, "#fff1cf", "head"]);
-      P.push(["lamp", 0.14, 0.1, 0.05, sx * 1.12, 0.9, hz + 0.03, "#ffad23", sx < 0 ? "turnL" : "turnR"]);
-      P.push(["box", 0.06, 0.06, 0.5, sx * 1.35, 2.5, hz - 0.1, K]);       // mirror arm
-      P.push(["box", 0.08, 0.42, 0.22, sx * 1.42, 2.25, hz + 0.1, K]);     // mirror
-      P.push(["lamp", 0.2, 0.32, 0.05, sx * 1.05, 1.05, -hz - 0.03, "#ff2821", "brake"]);
-      P.push(["lamp", 0.2, 0.12, 0.05, sx * 1.05, 1.32, -hz - 0.03, "#ffad23", sx < 0 ? "turnL" : "turnR"]);
+      P.push(["lamp", 0.34, 0.15, 0.05, sx * 0.88, 0.92, hz + 0.01, "#fff1cf", "head"]);
+      P.push(["lamp", 0.13, 0.1, 0.05, sx * 1.1, 0.92, hz, "#ffad23", sx < 0 ? "turnL" : "turnR"]);
+      P.push(["box", 0.05, 0.05, 0.55, sx * 1.3, y0 + 2.25, hz - 0.15, "#15181b"]);
+      P.push(H_(0.1, 0.42, 0.22, sx * 1.45, y0 + 1.75, hz + 0.12, "#15181b", { R: 0.04, Rz: 0.08 }));
+      P.push(["lamp", 0.2, 0.34, 0.05, sx * 1.02, 1.05, -hz - 0.005, "#ff2821", "brake"]);
+      P.push(["lamp", 0.2, 0.12, 0.05, sx * 1.02, 1.32, -hz - 0.005, "#ffad23", sx < 0 ? "turnL" : "turnR"]);
+      P.push(["text", 2.3, 0.38, 0, sx * (W / 2 + 0.01), y0 + 0.76, -3.9, "#ffffff", "", { face: sx > 0 ? "+x" : "-x", text: "ROTA BR  2072", fg: "#ffffff", bg: V }]);
     }
-    // Rear: window, engine grille, number.
-    P.push(["glass", W - 0.4, 0.8, 0.06, 0, 2.15, -hz - 0.02, K]);
-    P.push(["box", W - 0.6, 0.38, 0.05, 0, 1.25, -hz - 0.03, "#2a2e31"]);
-    P.push(["text", 1.3, 0.3, 0, 0, 2.95, -hz - 0.06, "#101214", "", { face: "-z", text: "000", fg: "#101214", bg: Y }]);
-    // Right-side doors (front and middle), side fleet numbers.
-    for (const z of [hz - 1.05, 0.2]) {
-      P.push(["glass", 0.06, 2.35, 1.15, W / 2 + 0.02, 1.55, z, "#1b2329"]);
-      P.push(["box", 0.07, 0.08, 1.2, W / 2 + 0.03, 2.75, z, Y]);
-      P.push(["box", 0.07, 2.4, 0.06, W / 2 + 0.03, 1.55, z, "#2b2f32"]);
+    P.push(["text", 1.2, 0.28, 0, 0, y0 + 2.6, -hz - 0.01, "#101214", "", { face: "-z", text: "000", fg: "#101214", bg: Y }]);
+    for (const z of [hz - 1.1, 0.25]) {
+      P.push(["glass", 0.03, 2.3, 1.12, W / 2 + 0.004, y0 + 1.25, z, "#18222a"]);
+      P.push(["box", 0.035, 2.34, 0.05, W / 2 + 0.008, y0 + 1.25, z, "#2b2f32"]);
     }
-    for (const sx of [-1, 1]) P.push(["text", 2.4, 0.4, 0, sx * (W / 2 + 0.03), 1.08, -3.9, "#ffffff", "", { face: sx > 0 ? "+x" : "-x", text: "ROTA BR  2072", fg: "#ffffff", bg: V }]);
-    for (const [z, d] of [[hz - 2.25, 1.0], [-hz + 3.2, 1.0]]) for (const sx of [-1, 1]) {
-      P.push(["wheel", d, 0.3, d, sx * (W / 2 - 0.15), d / 2, z, "#16191b"]);
-      P.push(["box", 0.04, 0.12, 1.25, sx * (W / 2 + 0.005), 1.0, z, "#1d2124"]); // wheel-arch lip
-    }
+    const ax = [[W / 2 - 0.2, hz - 2.3], [-(W / 2 - 0.2), hz - 2.3], [W / 2 - 0.2, -hz + 3.2], [-(W / 2 - 0.2), -hz + 3.2]];
+    for (const [x, z] of ax) P.push(["wheel", 1.0, 0.3, 1.0, x, 0.5, z, "#16191b"]);
+    wells(P, W, ax, 0.5);
+    P.push(PERSON(-0.72, y0 + 0.95, hz - 1.35, "#2f4f6f", "drive"));
+    for (const [x, z, c] of [[0.7, 2.6, "#7a3b3b"], [-0.7, 1.1, "#3b5a3b"], [0.7, -1.2, "#5a4a7a"], [-0.7, -3.0, "#8a6a3a"]]) P.push(PERSON(x, y0 + 0.95, z, c, "drive", { scale: 0.98 }));
     return P;
   }
   function policeParts() {
-    const P = [], W = 1.95, L = 5.0, hz = L / 2, B1 = "#2b6fc7", WH = "#f3f4f2", K = "#16191c";
-    P.push(["box", W, 0.5, L - 0.2, 0, 0.66, 0, WH]);                  // white lower body
-    P.push(["box", W + 0.01, 0.34, L - 0.3, 0, 1.08, -0.05, B1]);       // blue shoulder
-    P.push(["box", W - 0.08, 0.2, 1.25, 0, 1.15, hz - 0.75, B1]);       // hood
-    P.push(["box", W + 0.02, 0.05, L - 0.4, 0, 0.92, 0, "#9aa3ab"]);     // grey stripe
-    P.push(["glass", W - 0.16, 0.62, 2.95, 0, 1.56, -0.45, "#1d2a33"]); // greenhouse
-    P.push(["box", W - 0.1, 0.1, 3.0, 0, 1.92, -0.45, B1]);             // roof
-    for (const z of [0.95, -0.2, -1.9]) for (const sx of [-1, 1]) P.push(["box", 0.06, 0.62, 0.12, sx * (W / 2 - 0.07), 1.56, z, B1]); // pillars
-    for (const z of [hz - 0.12, -hz + 0.1]) P.push(["box", W, 0.42, 0.24, 0, 0.62, z, K]); // bumpers
-    P.push(["box", 1.1, 0.3, 0.06, 0, 1.0, hz - 0.08, "#2a2f33"]);      // grille
-    P.push(["box", 1.4, 0.12, 0.1, 0, 0.62, hz + 0.08, "#0f1112"]);     // push bar
+    const P = [], W = 1.95, L = 4.95, hz = L / 2, B1 = "#2b6fc7", WH = "#f3f4f2", K = "#15181b", low = { R: 0.2, Rz: 0.42, taper: 0.08, nz: 14 };
+    P.push(H_(W, 0.74, L - 0.15, 0, 0.36, 0, WH, { ...low, y0: 0, y1: 0.4 }));
+    P.push(H_(W, 0.74, L - 0.15, 0, 0.36, 0, "#9aa3ab", { ...low, y0: 0.4, y1: 0.46 }));
+    P.push(H_(W, 0.74, L - 0.15, 0, 0.36, 0, B1, { ...low, y0: 0.46, y1: 0.74 }));
+    P.push(H_(W - 0.1, 0.6, 2.95, 0, 1.06, -0.4, "#1a2630", { R: 0.16, Rz: 0.28, taper: 0.2, nz: 12 }, "glass"));
+    P.push(H_(W - 0.2, 0.09, 2.8, 0, 1.63, -0.42, B1, { R: 0.04, Rz: 0.24 }));
+    for (const z of [hz - 0.05, -hz + 0.05]) P.push(H_(W + 0.02, 0.3, 0.26, 0, 0.36, z, K, { R: 0.1, Rz: 0.12 }));
+    P.push(H_(1.05, 0.26, 0.06, 0, 0.82, hz - 0.03, "#262b30", { R: 0.05, Rz: 0.02 }));
+    P.push(["box", 1.35, 0.1, 0.1, 0, 0.6, hz + 0.12, "#0f1112"]);
     for (const sx of [-1, 1]) {
-      P.push(["lamp", 0.32, 0.14, 0.05, sx * 0.72, 1.05, hz - 0.06, "#fff1cf", "head"]);
-      P.push(["lamp", 0.16, 0.3, 0.05, sx * 0.86, 1.0, -hz + 0.06, "#ff2821", "brake"]);
-      P.push(["box", 0.16, 0.12, 0.2, sx * 1.04, 1.38, 0.95, K]);       // mirrors
-      P.push(["text", 1.0, 0.24, 0, sx * (W / 2 + 0.012), 0.72, -0.3, K, "", { face: sx > 0 ? "+x" : "-x", text: "POLÍCIA", fg: "#15181a", bg: WH }]);
-      P.push(["text", 0.42, 0.2, 0, sx * (W / 2 + 0.012), 1.1, -1.95, WH, "", { face: sx > 0 ? "+x" : "-x", text: "190", fg: "#ffffff", bg: B1 }]);
+      P.push(["lamp", 0.3, 0.12, 0.05, sx * 0.7, 0.96, hz - 0.03, "#fff1cf", "head"]);
+      P.push(["lamp", 0.14, 0.28, 0.05, sx * 0.84, 0.95, -hz + 0.03, "#ff2821", "brake"]);
+      P.push(H_(0.08, 0.13, 0.2, sx * 1.03, 1.18, 0.9, K, { R: 0.03, Rz: 0.06 }));
+      P.push(["text", 0.95, 0.22, 0, sx * (W / 2 + 0.006), 0.6, -0.3, K, "", { face: sx > 0 ? "+x" : "-x", text: "POLÍCIA", fg: "#15181a", bg: WH }]);
+      P.push(["text", 0.4, 0.17, 0, sx * (W / 2 - 0.01), 1.0, -1.95, WH, "", { face: sx > 0 ? "+x" : "-x", text: "190", fg: "#ffffff", bg: B1 }]);
     }
-    P.push(["box", 1.25, 0.1, 0.32, 0, 2.01, 0.2, K]);                  // light bar base
-    P.push(["lamp", 0.55, 0.13, 0.28, -0.32, 2.1, 0.2, "#ff3b30", "flash"]);
-    P.push(["lamp", 0.55, 0.13, 0.28, 0.32, 2.1, 0.2, "#2f7bff", "flash"]);
-    for (const x of [-0.84, 0.84]) for (const z of [1.55, -1.6]) P.push(["wheel", 0.78, 0.27, 0.78, x, 0.39, z, "#191c1f"]);
+    P.push(H_(1.25, 0.08, 0.32, 0, 1.72, 0.2, K, { R: 0.03, Rz: 0.1 }));
+    P.push(["lamp", 0.55, 0.12, 0.26, -0.31, 1.84, 0.2, "#ff3b30", "flash"]);
+    P.push(["lamp", 0.55, 0.12, 0.26, 0.31, 1.84, 0.2, "#2f7bff", "flash"]);
+    const ax = [[0.84, 1.55], [-0.84, 1.55], [0.84, -1.55], [-0.84, -1.55]];
+    for (const [x, z] of ax) P.push(["wheel", 0.78, 0.27, 0.78, x, 0.39, z, "#191c1f"]);
+    wells(P, W, ax, 0.39);
+    P.push(PERSON(-0.42, 0.72, -0.15, "#26425f", "drive")); P.push(PERSON(0.42, 0.72, -0.15, "#26425f", "drive"));
     return P;
   }
   function ambulanceParts() {
     const P = [], W = 2.05, L = 5.6, hz = L / 2, WH = "#f5f4ee", R = "#d23a33";
-    P.push(["box", W, 0.55, L - 0.2, 0, 0.7, 0, WH]);
-    P.push(["box", W, 1.55, L - 1.6, 0, 1.75, -0.7, WH]);               // box body
-    P.push(["box", W - 0.06, 0.95, 1.3, 0, 1.4, hz - 0.85, WH]);       // cab
-    P.push(["glass", W - 0.2, 0.62, 0.08, 0, 1.55, hz - 0.15, "#1d2a33"]);
-    for (const sx of [-1, 1]) P.push(["glass", 0.06, 0.5, 0.9, sx * (W / 2 + 0.005), 1.6, hz - 0.85, "#1d2a33"]);
-    P.push(["box", W + 0.02, 0.22, L - 0.25, 0, 1.08, 0, R]);
+    P.push(H_(W, 0.72, L - 0.1, 0, 0.34, 0, WH, { R: 0.18, Rz: 0.4, y0: 0, y1: 0.42 }));
+    P.push(H_(W + 0.01, 0.72, L - 0.09, 0, 0.34, 0, R, { R: 0.18, Rz: 0.4, y0: 0.42, y1: 0.6 }));
+    P.push(H_(W, 0.72, L - 0.1, 0, 0.34, 0, WH, { R: 0.18, Rz: 0.4, y0: 0.6, y1: 0.72 }));
+    P.push(H_(W, 1.62, 3.85, 0, 1.0, -0.82, WH, { R: 0.12, Rz: 0.16 }));
+    const cab = { R: 0.2, Rz: 0.4, taper: 0.14, nz: 10 };
+    P.push(H_(W - 0.06, 0.95, 1.7, 0, 0.98, hz - 1.0, WH, { ...cab, y0: 0, y1: 0.28 }));
+    P.push(H_(W - 0.05, 0.95, 1.71, 0, 0.98, hz - 1.0, "#1a2630", { ...cab, y0: 0.28, y1: 0.8 }, "glass"));
+    P.push(H_(W - 0.06, 0.95, 1.7, 0, 0.98, hz - 1.0, WH, { ...cab, y0: 0.8, y1: 0.95 }));
     for (const sx of [-1, 1]) {
-      P.push(["text", 2.2, 0.36, 0, sx * (W / 2 + 0.015), 1.9, -0.8, R, "", { face: sx > 0 ? "+x" : "-x", text: "AMBULÂNCIA", fg: R, bg: WH }]);
-      P.push(["lamp", 0.28, 0.13, 0.05, sx * 0.72, 1.02, hz - 0.05, "#fff1cf", "head"]);
-      P.push(["lamp", 0.16, 0.32, 0.05, sx * 0.86, 1.1, -hz + 0.06, "#ff2821", "brake"]);
+      P.push(["text", 2.2, 0.36, 0, sx * (W / 2 + 0.01), 1.95, -0.8, R, "", { face: sx > 0 ? "+x" : "-x", text: "AMBULÂNCIA", fg: R, bg: WH }]);
+      P.push(["lamp", 0.28, 0.12, 0.05, sx * 0.72, 0.95, hz - 0.01, "#fff1cf", "head"]);
+      P.push(["lamp", 0.16, 0.32, 0.05, sx * 0.86, 1.15, -hz + 0.02, "#ff2821", "brake"]);
     }
-    P.push(["box", 0.16, 0.66, 0.06, 0, 1.95, -hz + 0.04, R]); P.push(["box", 0.66, 0.16, 0.06, 0, 1.95, -hz + 0.03, R]);
-    P.push(["lamp", 1.3, 0.16, 0.3, 0, 2.62, -0.1, "#ff3b30", "flash"]);
-    P.push(["lamp", 1.0, 0.14, 0.24, 0, 1.94, hz - 0.75, "#ff3b30", "flash"]);
-    for (const x of [-0.86, 0.86]) for (const z of [1.75, -1.75]) P.push(["wheel", 0.74, 0.25, 0.74, x, 0.37, z, "#191c1f"]);
+    P.push(["box", 0.16, 0.66, 0.04, 0, 1.95, -hz + 0.02, R]); P.push(["box", 0.66, 0.16, 0.04, 0, 1.95, -hz + 0.01, R]);
+    P.push(["lamp", 1.3, 0.14, 0.3, 0, 2.68, -0.1, "#ff3b30", "flash"]);
+    P.push(["lamp", 1.0, 0.12, 0.24, 0, 1.92, hz - 0.85, "#ff3b30", "flash"]);
+    const ax = [[0.86, 1.75], [-0.86, 1.75], [0.86, -1.75], [-0.86, -1.75]];
+    for (const [x, z] of ax) P.push(["wheel", 0.74, 0.25, 0.74, x, 0.37, z, "#191c1f"]);
+    wells(P, W, ax, 0.37);
+    P.push(PERSON(-0.45, 0.72, hz - 1.15, "#d9dcd6", "drive"));
     return P;
   }
   function tankerParts(W, L) {
     const P = [], hz = L / 2, WH = "#f2f3f1", K = "#17191b", cabL = 2.25, cabZ = hz - cabL / 2;
-    P.push(["box", 0.9, 0.28, L - 0.6, 0, 0.95, -0.2, "#26292c"]);                     // chassis rails
-    P.push(["box", W, 1.25, cabL, 0, 1.75, cabZ, WH]);                                 // cab lower
-    P.push(["box", W - 0.04, 1.0, cabL - 0.15, 0, 2.85, cabZ - 0.05, WH]);             // cab upper
-    P.push(["box", W - 0.1, 0.32, cabL - 0.4, 0, 3.5, cabZ - 0.15, WH]);               // roof deflector
-    P.push(["glass", W - 0.25, 0.95, 0.08, 0, 2.75, hz - 0.03, "#1c2730"]);           // windscreen
-    P.push(["box", W - 0.1, 0.16, 0.2, 0, 3.32, hz + 0.02, K]);                      // sun visor
-    P.push(["box", 1.4, 0.55, 0.06, 0, 1.6, hz + 0.01, K]);                           // grille
-    P.push(["box", W + 0.04, 0.38, 0.28, 0, 0.92, hz + 0.02, "#d9dbd8"]);             // bumper
+    P.push(["box", 0.9, 0.28, L - 0.6, 0, 0.95, -0.2, "#26292c"]);
+    P.push(H_(W, 1.35, cabL, 0, 0.75, cabZ, WH, { R: 0.12, Rz: 0.26, nz: 10 }));
+    P.push(H_(W - 0.02, 1.15, cabL - 0.12, 0, 2.05, cabZ - 0.04, WH, { R: 0.26, Rz: 0.3, taper: 0.08, nz: 10, y0: 0, y1: 0.12 }));
+    P.push(H_(W - 0.0, 1.15, cabL - 0.1, 0, 2.05, cabZ - 0.04, "#1c2730", { R: 0.26, Rz: 0.3, taper: 0.08, nz: 10, y0: 0.12, y1: 0.86 }, "glass"));
+    P.push(H_(W - 0.02, 1.15, cabL - 0.12, 0, 2.05, cabZ - 0.04, WH, { R: 0.26, Rz: 0.3, taper: 0.08, nz: 10, y0: 0.86, y1: 1.15 }));
+    P.push(H_(W - 0.2, 0.4, cabL - 0.5, 0, 3.15, cabZ - 0.2, WH, { R: 0.18, Rz: 0.3 }));
+    P.push(H_(W - 0.1, 0.12, 0.24, 0, 2.95, hz + 0.02, K, { R: 0.05, Rz: 0.1 }));
+    P.push(H_(1.4, 0.55, 0.05, 0, 1.35, hz + 0.005, K, { R: 0.06, Rz: 0.02 }));
+    P.push(H_(W + 0.04, 0.4, 0.3, 0, 0.72, hz, "#d9dbd8", { R: 0.12, Rz: 0.12 }));
     for (const sx of [-1, 1]) {
-      P.push(["glass", 0.06, 0.62, 0.9, sx * (W / 2 + 0.005), 2.8, cabZ + 0.35, "#1c2730"]);
-      P.push(["lamp", 0.34, 0.16, 0.05, sx * 0.88, 1.15, hz + 0.05, "#fff1cf", "head"]);
-      P.push(["lamp", 0.14, 0.12, 0.05, sx * 1.1, 1.15, hz + 0.05, "#ffad23", sx < 0 ? "turnL" : "turnR"]);
-      P.push(["box", 0.08, 0.5, 0.2, sx * (W / 2 + 0.22), 2.75, hz - 0.2, K]);       // mirrors
-      P.push(["chrome", 0.5, 0.5, 1.1, sx * (W / 2 - 0.3), 1.0, cabZ - 1.9, "#c9ccce"]); // fuel tanks
-      P.push(["lamp", 0.2, 0.14, 0.05, sx * 1.0, 1.0, -hz - 0.02, "#ff2821", "brake"]);
-      P.push(["box", 0.5, 0.45, 0.04, sx * 1.0, 0.55, -hz + 0.6, K]);                // mud flaps
+      P.push(["lamp", 0.34, 0.15, 0.05, sx * 0.86, 1.15, hz + 0.02, "#fff1cf", "head"]);
+      P.push(["lamp", 0.13, 0.11, 0.05, sx * 1.1, 1.15, hz + 0.02, "#ffad23", sx < 0 ? "turnL" : "turnR"]);
+      P.push(H_(0.08, 0.5, 0.2, sx * (W / 2 + 0.22), 2.55, hz - 0.2, K, { R: 0.03, Rz: 0.06 }));
+      P.push(["cyl", 0.55, 0, 1.1, sx * (W / 2 - 0.32), 1.0, cabZ - 1.9, "#c9ccce", "steel"]);
+      P.push(["lamp", 0.2, 0.13, 0.05, sx * 1.0, 1.0, -hz - 0.02, "#ff2821", "brake"]);
+      P.push(["box", 0.5, 0.45, 0.04, sx * 1.0, 0.55, -hz + 0.6, K]);
     }
-    // Stainless tank with bands, manway walkway and rear ladder.
     const tankL = L - cabL - 0.6, tz = -hz + tankL / 2 + 0.25;
     P.push(["cyl", 2.25, 0, tankL, 0, 2.35, tz, "#d6dadd", "steel"]);
+    for (const zz of [tz - tankL / 2 + 0.05, tz + tankL / 2 - 0.05]) P.push(["sphere", 2.25, 2.25, 0.5, 0, 2.35, zz, "#d6dadd", "steel"]);
     for (let k = 0; k <= 4; k++) P.push(["cyl", 2.3, 0, 0.08, 0, 2.35, tz - tankL / 2 + (k * tankL) / 4, "#aeb3b6", "steel"]);
     P.push(["box", 0.6, 0.06, tankL - 0.4, 0, 3.5, tz, "#9ea4a8"]);
     for (const sx of [-1, 1]) P.push(["box", 0.04, 0.04, tankL - 0.4, sx * 0.32, 3.78, tz, "#c2c6c9"]);
     P.push(["box", 0.4, 1.4, 0.06, 0.5, 2.3, -hz - 0.02, "#9ea4a8"]);
+    P.push(PERSON(-0.62, 1.95, hz - 1.05, "#3b4a58", "drive"));
     return P;
   }
-  function deliveryMotoParts() {
+  function deliveryMotoParts(withRider) {
     const P = [], WH = "#eef0ee", K = "#17191b";
-    P.push(["box", 0.2, 0.36, 0.55, 0, 0.5, 0.0, "#5a5f62"]);                    // engine
-    P.push(["chrome", 0.08, 0.08, 0.8, 0.15, 0.38, -0.45, "#c9ccce"]);           // exhaust
-    P.push(["box", 0.3, 0.24, 0.5, 0, 0.95, 0.22, WH]);                          // tank
-    P.push(["box", 0.26, 0.1, 0.62, 0, 0.9, -0.28, K]);                           // seat
-    P.push(["box", 0.22, 0.16, 0.55, 0, 0.78, -0.55, WH]);                       // tail cowl
-    P.push(["box", 0.06, 0.62, 0.06, 0, 0.78, 0.66, "#b9bdc0"]);                // fork
-    P.push(["box", 0.66, 0.04, 0.05, 0, 1.12, 0.6, K]);                           // handlebar
-    P.push(["box", 0.18, 0.06, 0.4, 0, 0.62, 0.78, WH]);                         // front fender
-    for (const sx of [-1, 1]) P.push(["box", 0.03, 0.22, 0.03, sx * 0.28, 1.26, 0.6, K]);
-    P.push(["lamp", 0.2, 0.18, 0.08, 0, 1.02, 0.78, "#fff1cf", "head"]);
+    P.push(H_(0.22, 0.36, 0.55, 0, 0.32, 0.0, "#5a5f62", { R: 0.06, Rz: 0.1 }));
+    P.push(["cyl", 0.08, 0, 0.8, 0.15, 0.38, -0.45, "#c9ccce", "steel"]);
+    P.push(H_(0.32, 0.26, 0.55, 0, 0.82, 0.22, WH, { R: 0.12, Rz: 0.2, taper: 0.3 }));
+    P.push(H_(0.26, 0.1, 0.62, 0, 0.86, -0.28, K, { R: 0.04, Rz: 0.12 }));
+    P.push(H_(0.22, 0.16, 0.55, 0, 0.7, -0.55, WH, { R: 0.06, Rz: 0.12, taper: 0.3 }));
+    P.push(["box", 0.05, 0.62, 0.05, 0, 0.78, 0.66, "#b9bdc0"]);
+    P.push(["box", 0.66, 0.035, 0.04, 0, 1.12, 0.6, K]);
+    P.push(H_(0.17, 0.06, 0.42, 0, 0.6, 0.78, WH, { R: 0.03, Rz: 0.12 }));
+    for (const sx of [-1, 1]) P.push(["box", 0.025, 0.22, 0.025, sx * 0.28, 1.26, 0.6, K]);
+    P.push(["sphere", 0.2, 0.2, 0.12, 0, 1.02, 0.8, "#fff1cf", "head"]);
     P.push(["lamp", 0.14, 0.07, 0.04, 0, 0.86, -0.85, "#ff2821", "brake"]);
-    // Delivery top box with reflective band.
-    P.push(["box", 0.55, 0.46, 0.5, 0, 1.28, -0.62, WH]);
-    for (let k = 0; k < 4; k++) P.push(["box", 0.56, 0.06, 0.13, 0, 1.38, -0.81 + k * 0.125, k % 2 ? "#ffffff" : "#d23a33"]);
+    P.push(H_(0.56, 0.48, 0.52, 0, 1.05, -0.62, WH, { R: 0.07, Rz: 0.07 }));
+    for (const sx of [-1, 1]) for (let k = 0; k < 4; k++) P.push(["box", 0.005, 0.07, 0.12, sx * 0.285, 1.3, -0.8 + k * 0.125, k % 2 ? "#ffffff" : "#d23a33"]);
+    if (withRider) P.push(PERSON(0, 0.95, -0.12, "#1d2125", "ride", { helmet: "#e7e9ea", pants: "#d9dbd8" }));
     return P;
   }
-  function riderParts(y0 = 0) {
-    return [
-      ["box", 0.36, 0.5, 0.26, 0, y0 + 1.28, -0.12, "#1d2125"],      // jacket
-      ["box", 0.38, 0.14, 0.27, 0, y0 + 1.42, -0.12, "#e5d21f"],     // hi-vis band
-      ["box", 0.14, 0.42, 0.14, -0.13, y0 + 0.86, 0.05, "#d9dbd8"],  // legs
-      ["box", 0.14, 0.42, 0.14, 0.13, y0 + 0.86, 0.05, "#d9dbd8"],
-      ["box", 0.09, 0.36, 0.09, -0.23, y0 + 1.25, 0.18, "#1d2125"],  // arms
-      ["box", 0.09, 0.36, 0.09, 0.23, y0 + 1.25, 0.18, "#1d2125"],
-      ["sphere", 0.3, 0.32, 0.32, 0, y0 + 1.72, -0.08, "#2a2f34"],   // helmet
-      ["glass", 0.24, 0.1, 0.04, 0, y0 + 1.72, 0.08, "#4a5862"],
-    ];
-  }
+  function riderParts() { return []; }
   function scooterParts() {
     return [
       ["wheel", 0.3, 0.1, 0.3, 0, 0.15, -0.45, "#202326"], ["wheel", 0.3, 0.1, 0.3, 0, 0.15, 0.48, "#202326"],
-      ["box", 0.24, 0.1, 0.95, 0, 0.24, 0, "#1d2023"],
-      ["lamp", 0.025, 0.04, 0.6, 0.125, 0.24, 0, "#2f7bff", "glow"], ["lamp", 0.025, 0.04, 0.6, -0.125, 0.24, 0, "#2f7bff", "glow"],
-      ["box", 0.05, 1.0, 0.05, 0, 0.75, 0.43, "#202326"], ["box", 0.52, 0.04, 0.05, 0, 1.24, 0.42, "#202326"],
-      ["lamp", 0.07, 0.07, 0.05, -0.06, 0.45, 0.5, "#ffefd0", "glow"], ["lamp", 0.07, 0.07, 0.05, 0.06, 0.45, 0.5, "#ffefd0", "glow"],
+      H_(0.24, 0.1, 0.98, 0, 0.19, 0, "#1d2023", { R: 0.04, Rz: 0.1 }),
+      ["lamp", 0.02, 0.035, 0.62, 0.125, 0.24, 0, "#2f7bff", "glow"], ["lamp", 0.02, 0.035, 0.62, -0.125, 0.24, 0, "#2f7bff", "glow"],
+      ["cyl", 0.05, 0, 1.0, 0, 0.74, 0.43, "#202326", "", { axis: "y", tilt: -0.12 }], H_(0.56, 0.04, 0.04, 0, 1.22, 0.37, "#202326", { R: 0.018, Rz: 0.018 }),
+      ["sphere", 0.08, 0.08, 0.06, -0.06, 0.45, 0.5, "#ffefd0", "glow"], ["sphere", 0.08, 0.08, 0.06, 0.06, 0.45, 0.5, "#ffefd0", "glow"],
       ["lamp", 0.08, 0.04, 0.03, 0, 0.32, -0.5, "#ff2821", "glow"],
-      ["box", 0.3, 0.5, 0.22, 0, 1.3, -0.05, "#1b1d20"],                 // jacket
-      ["box", 0.12, 0.6, 0.14, -0.08, 0.6, -0.02, "#a48d6b"], ["box", 0.12, 0.6, 0.14, 0.08, 0.6, 0.0, "#a48d6b"],
-      ["box", 0.08, 0.34, 0.08, -0.2, 1.25, 0.16, "#1b1d20"], ["box", 0.08, 0.34, 0.08, 0.2, 1.25, 0.16, "#1b1d20"],
-      ["sphere", 0.28, 0.3, 0.3, 0, 1.72, -0.02, "#4b5054"], ["glass", 0.22, 0.08, 0.04, 0, 1.7, 0.14, "#ff8a3d"],
+      PERSON(0, 1.06, 0.0, "#1b1d20", "stand", { pants: "#a48d6b", helmet: "#4b5054", visor: "#ff8a3d" }),
     ];
   }
   const DETAIL = { bus: busParts, police: policeParts, ambulance: ambulanceParts, scooter: scooterParts };
@@ -1556,12 +1663,24 @@ void main(){
         return cache[k];
       }
       const k = shape + color + (tag || "");
+      if (!cache[k] && (shape === "glass" || tag === "glass")) { cache[k] = env.mat("detail glass " + color, color, 0.4, 0.06); cache[k].alpha = 0.62; cache[k].backFaceCulling = true; }
       if (!cache[k]) cache[k] = shape === "glass" ? env.mat("detail glass " + color, color, 0.35, 0.1) : shape === "chrome" || tag === "steel" ? env.mat("detail metal " + color, color, 0.95, tag === "steel" ? 0.18 : 0.12) : env.mat("detail " + color, color, 0.05, 0.55);
       return cache[k];
     };
     for (const [shape, w, h, l, x, y, z, color, tag, extra] of list) {
       let m;
-      if (shape === "wheel") {
+      if (shape === "person") {
+        const f = humanFigure(B, scene, parent, { x, y, z, scale: w, pose: tag || "drive", jacket: color, pants: extra?.pants, helmet: extra?.helmet, visor: extra?.visor, env });
+        out.meshes.push(...f.meshes);
+        continue;
+      }
+      if (shape === "hull") {
+        m = hullMesh(B, scene, name + " body", { W: w, H: h, L: l, ...(extra || {}), lidMat: matFor("box", extra?.lid || "#24272a") });
+        if (m.__lid) out.meshes.push(m.__lid);
+      } else if (shape === "disc") {
+        m = B.MeshBuilder.CreateDisc(name + " well", { radius: w, tessellation: 24 }, scene);
+        m.rotation.y = extra?.face === "+x" ? -Math.PI / 2 : Math.PI / 2;
+      } else if (shape === "wheel") {
         m = B.MeshBuilder.CreateCylinder(name + " tyre", { diameter: w, height: h, tessellation: 20 }, scene);
         m.rotation.z = Math.PI / 2;
         const rim = B.MeshBuilder.CreateCylinder(name + " rim", { diameter: w * 0.58, height: h * 1.04, tessellation: 16 }, scene);
@@ -1569,7 +1688,7 @@ void main(){
         out.meshes.push(rim);
       } else if (shape === "cyl") {
         m = B.MeshBuilder.CreateCylinder(name + " tank", { diameter: w, height: l, tessellation: 28 }, scene);
-        m.rotation.x = Math.PI / 2;
+        if (extra?.axis === "y") m.rotation.x = extra.tilt || 0; else m.rotation.x = Math.PI / 2;
       } else if (shape === "sphere") {
         m = B.MeshBuilder.CreateSphere(name, { diameter: 1, segments: 10 }, scene);
         m.scaling.set(w, h, l);
@@ -1595,13 +1714,19 @@ void main(){
   function restyleVehicle(B, scene, car, key, env) {
     let list = null;
     if (key === "truck") list = tankerParts(car.v.w, car.v.l);
-    else if (key === "moto") list = deliveryMotoParts().concat(car.rider ? [] : riderParts(0));
+    else if (key === "moto") list = deliveryMotoParts(!car.rider);
     if (!list) return null;
     const keep = new Set();
     for (const w of car.wheels || []) for (const m of w.pivot.getChildMeshes(false)) keep.add(m);
     if (car.rider) for (const m of car.rider.getChildMeshes ? car.rider.getChildMeshes(false) : []) keep.add(m);
     const riderish = (m) => { for (let p = m.parent; p; p = p.parent) if (p.name === "rider posture") return true; return false; };
     for (const m of car.shell.getChildMeshes(false)) if (!keep.has(m) && !riderish(m)) m.setEnabled(false);
+    if (key === "moto" && car.rider?.pivot) {
+      for (const m of car.rider.pivot.getChildMeshes(false)) m.setEnabled(false);
+      const f = humanFigure(B, scene, car.rider.pivot, { env, pose: "ride", x: 0, y: 0.02, z: 0.06, jacket: "#394b54", pants: "#20262e", helmet: "#b5c0c8", visor: "#253b4c" });
+      for (const m of f.meshes) { m.receiveShadows = true; env.shadow?.addShadowCaster(m, false); }
+      atOrigin(B, car.root, () => batchChildren(B, f.root, env.shadow));
+    }
     const group = new B.TransformNode("detailed " + key, scene);
     group.parent = car.shell;
     group.position.y = -(car.v.h * 0.48);
@@ -1827,7 +1952,7 @@ void main(){
     };
   }
 
-  const api = { wheelArches, detailModel, buildParts, restyleVehicle, riderParts, mappedTunnelEnvelope, tunnelEnvelope, attachModel, pickModel, buildingKit, mergeBuildings, archetype, enhanceStructures, terrainMaterial, createHills, scatterVegetation, governStep, optimizeModel, batchChildren, carSections, surfacePixels, profile, skyPalette, chaseStep, wrap, setup, createShadows, crown, optimizeVehicle, enhanceSurfaces };
+  const api = { seatDriver, humanFigure, hullGeometry, hullMesh, wheelArches, detailModel, buildParts, restyleVehicle, riderParts, mappedTunnelEnvelope, tunnelEnvelope, attachModel, pickModel, buildingKit, mergeBuildings, archetype, enhanceStructures, terrainMaterial, createHills, scatterVegetation, governStep, optimizeModel, batchChildren, carSections, surfacePixels, profile, skyPalette, chaseStep, wrap, setup, createShadows, crown, optimizeVehicle, enhanceSurfaces };
   if (typeof module === "object" && module.exports) module.exports = api;
   root.RotaRealism = api;
 })(typeof window !== "undefined" ? window : globalThis);

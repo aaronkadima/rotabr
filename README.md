@@ -601,3 +601,10 @@ A preparação dos veículos de tráfego cede o controle ao navegador entre lote
 - **Patinete elétrico** (atores urbanos). Deck escuro com fitas de LED azuis, coluna alta, faróis duplos, lanterna e piloto de capacete com viseira.
 - **Hatch.** Linha de cintura ascendente, capô mais alto, para-brisa inclinado, teto que se estende sobre a coluna B e tampa traseira curta. As rodas ficam alinhadas ao paralama, com caixas de roda escuras (vale também para van e picape).
 - Todos os desenhos são genéricos e originais, inspirados em proporções de fotos de referência, sem marcas, logotipos ou brasões.
+
+## DEV 0.99.2 — carrocerias curvas, motoristas e cockpit moderno
+
+- **Carrocerias curvas.** Ônibus, viatura, ambulância, cabine do caminhão-tanque, moto de entrega e patinete deixam de ser caixas. Agora são cascos de seção arredondada, com raio de canto, estreitamento do teto (tumblehome) e cantos de planta arredondados. As faixas de pintura (saia, faixa, janelas, teto) são fatias do mesmo casco, então a superfície fica contínua.
+- **Vidros semitransparentes.** O vidro automotivo dos carros e o dos modelos detalhados deixam ver o interior.
+- **Pessoas.** Figura humana arredondada, montada por articulações (cápsulas entre ombro, cotovelo, mão, quadril, joelho e pé), com mãos, sapatos, cabelo ou capacete com viseira. Aparece como motorista em hatch, van, picape, caminhão-tanque, viatura (dupla), ambulância e ônibus (com passageiros), como piloto na moto do jogador e nas do tráfego, e em pé no patinete. A figura do motorista do jogador some na câmera cockpit.
+- **Cockpit moderno.** As informações da banda inferior foram integradas aos painéis do próprio cockpit: o quadro digital atrás do volante mostra velocidade, limite, marcha e assistências, e a tela central flutuante reúne alertas, faixa e manobra, missão, mapa, chegada e controles. O conjunto ganhou luz ambiente, acabamento em madeira, saídas de ar, console e volante escurecido. Vale no modo paisagem; no retrato, a banda tradicional continua.
