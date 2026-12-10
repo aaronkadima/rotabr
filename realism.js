@@ -211,6 +211,9 @@ gl_FragColor=vec4(col,1.0);
     return g;
   }
 
+  /* Shared weather state for surface response (threejs-precipitation-surfaces contract: roughness responds early,
+   * puddle mask + ripple normals arrive as rain becomes heavy). wet/rain 0..1, time in seconds. */
+  const WEATHER = { wet: 0, rain: 0, time: 0 };
   /* World-space macro variation breaks texture tiling on terrain, verges and asphalt. */
   function macroPlugin(B) {
     if (!B.MaterialPluginBase) return null;
@@ -229,8 +232,9 @@ gl_FragColor=vec4(col,1.0);
             { name: "rmTintA", size: 3, type: "vec3" },
             { name: "rmTintB", size: 3, type: "vec3" },
             { name: "rmScale", size: 3, type: "vec3" },
+            { name: "rmWet", size: 4, type: "vec4" },
           ],
-          fragment: "#ifdef ROTAMACRO\nuniform vec3 rmTintA;\nuniform vec3 rmTintB;\nuniform vec3 rmScale;\n#endif\n",
+          fragment: "#ifdef ROTAMACRO\nuniform vec3 rmTintA;\nuniform vec3 rmTintB;\nuniform vec3 rmScale;\nuniform vec4 rmWet;\n#endif\n",
         };
       }
       bindForSubMesh(ubo) {
@@ -238,6 +242,7 @@ gl_FragColor=vec4(col,1.0);
         ubo.updateFloat3("rmTintA", o.a[0], o.a[1], o.a[2]);
         ubo.updateFloat3("rmTintB", o.b[0], o.b[1], o.b[2]);
         ubo.updateFloat3("rmScale", o.scale, o.strength, o.lane || 0);
+        ubo.updateFloat4("rmWet", WEATHER.wet * (o.wetness ?? 1), WEATHER.rain, WEATHER.time % 1000, o.puddles ? 1 : 0);
       }
       getCustomCode(type) {
         if (type !== "fragment") return null;
@@ -246,13 +251,35 @@ gl_FragColor=vec4(col,1.0);
 float rmHash(vec2 p){p=fract(p*vec2(233.34,851.73));p+=dot(p,p+23.45);return fract(p.x*p.y);}
 float rmNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(rmHash(i),rmHash(i+vec2(1,0)),f.x),mix(rmHash(i+vec2(0,1)),rmHash(i+vec2(1,1)),f.x),f.y);}
 float rmFbm(vec2 p){return rmNoise(p)*0.55+rmNoise(p*2.7+3.1)*0.3+rmNoise(p*7.3+11.7)*0.15;}
+float rmPuddle=0.0;
+// Analytic rain ripples: each 0.55 m cell emits an expanding ring with its own phase; slope by finite differences.
+float rmRing(vec2 p,float t){vec2 c=floor(p);float h=0.0;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 k=c+vec2(float(i),float(j));float r0=rmHash(k);vec2 o=k+vec2(rmHash(k+3.7),rmHash(k+9.1));float age=fract(t*0.9+r0);float d=length(p-o);float w=d-age*1.25;h+=sin(w*31.4)*exp(-w*w*90.0)*(1.0-age)*step(0.0,age);}return h;}
 #endif
 `,
           CUSTOM_FRAGMENT_UPDATE_ALBEDO: `#ifdef ROTAMACRO
 {vec2 wp=vPositionW.xz*rmScale.x;
 float m1=rmFbm(wp);float m2=rmNoise(wp*0.21+7.0);
 vec3 tint=mix(rmTintA,rmTintB,smoothstep(0.25,0.8,m1*0.7+m2*0.5));
-surfaceAlbedo.rgb*=mix(vec3(1.0),tint,rmScale.y);}
+surfaceAlbedo.rgb*=mix(vec3(1.0),tint,rmScale.y);
+float wet=clamp(rmWet.x,0.0,1.0);
+if(wet>0.001){vec2 pp=vPositionW.xz;
+ float field=rmFbm(pp*0.16+vec2(3.0,7.0))*0.85+rmNoise(pp*0.85)*0.3+(rmScale.z>0.5?0.0:0.0);
+ rmPuddle=rmWet.w*smoothstep(0.58,0.7,field)*smoothstep(0.3,0.8,wet);
+ surfaceAlbedo.rgb*=mix(1.0,0.58,wet)*mix(1.0,0.7,rmPuddle);
+ }}
+#endif
+`,
+          CUSTOM_FRAGMENT_UPDATE_ALPHA: `#ifdef ROTAMACRO
+{float wet=clamp(rmWet.x,0.0,1.0);
+if(wet>0.001){float rr=rmWet.y*smoothstep(0.3,1.0,wet);vec3 up=vec3(0.0,1.0,0.0);
+ if(rr>0.01){vec2 q=vPositionW.xz/0.55;float e=0.04,t=rmWet.z;float h0=rmRing(q,t),hx=rmRing(q+vec2(e,0.0),t),hz=rmRing(q+vec2(0.0,e),t);
+  float fade=1.0-smoothstep(8.0,35.0,length(vEyePosition.xyz-vPositionW));vec3 rip=vec3(-(hx-h0)/e,0.0,-(hz-h0)/e)*0.012*rr*(0.15+0.85*rmPuddle)*fade;
+  normalW=normalize(mix(normalW,up,rmPuddle*0.85)+rip);}
+ else normalW=normalize(mix(normalW,up,rmPuddle*0.85));}}
+#endif
+`,
+          CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: `#ifdef ROTAMACRO
+{float wet=clamp(rmWet.x,0.0,1.0);metallicRoughness.g=mix(metallicRoughness.g,metallicRoughness.g*0.42,smoothstep(0.0,0.75,wet));metallicRoughness.g=mix(metallicRoughness.g,0.05,rmPuddle);}
 #endif
 `,
         };
@@ -266,8 +293,10 @@ surfaceAlbedo.rgb*=mix(vec3(1.0),tint,rmScale.y);}
     ground: { a: [1.12, 1.04, 0.82], b: [0.8, 0.96, 0.78], scale: 0.035, strength: 0.75 },
     verge: { a: [1.18, 1.06, 0.78], b: [0.78, 0.95, 0.74], scale: 0.06, strength: 0.8 },
     "outer terrain": { a: [1.15, 1.05, 0.8], b: [0.74, 0.92, 0.72], scale: 0.03, strength: 0.85 },
-    asphalt: { a: [1.1, 1.09, 1.07], b: [0.82, 0.83, 0.85], scale: 0.09, strength: 0.6 },
-    shoulder: { a: [1.08, 1.06, 1.02], b: [0.86, 0.86, 0.85], scale: 0.07, strength: 0.6 },
+    asphalt: { a: [1.1, 1.09, 1.07], b: [0.82, 0.83, 0.85], scale: 0.09, strength: 0.6, puddles: true },
+    "OSM street asphalt": { a: [1.08, 1.07, 1.05], b: [0.86, 0.87, 0.88], scale: 0.09, strength: 0.5, puddles: true },
+    "bay asphalt": { a: [1.08, 1.07, 1.05], b: [0.86, 0.87, 0.88], scale: 0.09, strength: 0.5, puddles: true },
+    shoulder: { a: [1.08, 1.06, 1.02], b: [0.86, 0.86, 0.85], scale: 0.07, strength: 0.6, puddles: true },
   };
 
   function enhanceSurfaces(B, scene) {
@@ -925,15 +954,18 @@ void main(){
   /* Continuous concrete barrier (New Jersey profile) following the road samples; curves stay curved. */
   function barrierRibbon(B, scene, runs, offset, material) {
     const prof = [[0.0, 0.0], [0.08, 0.0], [0.12, 0.08], [0.2, 0.33], [0.25, 0.81], [0.15, 0.81], [0.15, 0.81]];
-    const pos = [], idx = [], N = 6;
+    const pos = [], idx = [], uvs = [], N = 6;
     const P = [[-0.3, 0], [-0.24, 0.08], [-0.1, 0.33], [-0.08, 0.81], [0.08, 0.81], [0.1, 0.33], [0.24, 0.08], [0.3, 0]];
     let count = 0;
     for (const run of runs) for (const side of [-1, 1]) {
       if (!run || run.length < 2) continue;
       const base = pos.length / 3;
+      let dist = 0, prev = null;
       for (const q of run) {
         const cx = q.x + side * q.nx * offset, cz = q.z + side * q.nz * offset, cy = q.y + (q.bank || 0) * clamp(side * offset, -5.2, 5.2);
-        for (const [dx, dy] of P) pos.push(cx + q.nx * dx, cy + dy, cz + q.nz * dx);
+        if (prev) dist += Math.hypot(cx - prev[0], cz - prev[1]);
+        prev = [cx, cz];
+        P.forEach(([dx, dy], k) => { pos.push(cx + q.nx * dx, cy + dy, cz + q.nz * dx); uvs.push(dist / 6, k / (P.length - 1)); });
       }
       const R = P.length;
       for (let i = 1; i < run.length; i++) for (let k = 0; k < R - 1; k++) {
@@ -946,12 +978,91 @@ void main(){
     const nrm = [];
     B.VertexData.ComputeNormals(pos, idx, nrm);
     const vd = new B.VertexData();
-    vd.positions = pos; vd.indices = idx; vd.normals = nrm;
+    vd.positions = pos; vd.indices = idx; vd.normals = nrm; vd.uvs = uvs;
     const mesh = new B.Mesh("continuous barrier", scene);
+    if (!material.albedoTexture && material.getClassName?.() === "PBRMaterial") {
+      // Weathered precast concrete: panel joints every 6 m, rain streaks from the top, darker splash band at the base.
+      material.albedoTexture = canvasTexture(B, scene, "barrier concrete", 256, (c, S) => {
+        c.fillStyle = "#c9c8c2"; c.fillRect(0, 0, S, S);
+        let st = 4242; const rnd = () => ((st = (st * 1664525 + 1013904223) >>> 0) / 4294967296);
+        for (let i = 0; i < 90; i++) { const x = rnd() * S, w = 1 + rnd() * 4, h = S * (0.2 + rnd() * 0.6); const g = c.createLinearGradient(0, S, 0, S - h); g.addColorStop(0, "rgba(70,68,60,0.22)"); g.addColorStop(1, "rgba(70,68,60,0)"); c.fillStyle = g; c.fillRect(x, S - h, w, h); }
+        const g2 = c.createLinearGradient(0, 0, 0, S * 0.3); g2.addColorStop(0, "rgba(40,38,34,0.45)"); g2.addColorStop(1, "rgba(40,38,34,0)"); c.fillStyle = g2; c.fillRect(0, 0, S, S * 0.3);
+        c.fillStyle = "rgba(30,30,28,0.55)"; c.fillRect(0, 0, 2, S); c.fillRect(S - 1, 0, 1, S);
+        speckle(c, S, 0.1, 17);
+      });
+      material.albedoColor = B.Color3.White();
+      material.roughness = 0.88;
+    }
     vd.applyToMesh(mesh);
     material.backFaceCulling = false;
     mesh.material = material; mesh.receiveShadows = true;
     return mesh;
+  }
+  /* Bridge dressing for mapped sea crossings: lamp posts (central-reserve doubles), expansion joints and anchored ships
+   * in the bay. Everything is instanced so a 13 km crossing stays inside the draw budget. */
+  function bridgeKit(B, scene, runs, half, waterY, shadow, low) {
+    const steel = new B.PBRMaterial("bridge lamp steel", scene); steel.albedoColor = B.Color3.FromHexString("#8d949a"); steel.metallic = 0.6; steel.roughness = 0.42;
+    const glow = new B.PBRMaterial("bridge lamp head", scene); glow.albedoColor = B.Color3.FromHexString("#e9e4d2"); glow.emissiveColor = new B.Color3(1, 0.82, 0.55); glow.roughness = 0.3;
+    const joint = new B.PBRMaterial("bridge joint", scene); joint.albedoColor = B.Color3.FromHexString("#202224"); joint.metallic = 0.5; joint.roughness = 0.5;
+    const pole = B.MeshBuilder.CreateCylinder("bridge lamp pole", { height: 11, diameterTop: 0.16, diameterBottom: 0.3, tessellation: 8 }, scene); pole.material = steel;
+    const arm = B.MeshBuilder.CreateBox("bridge lamp arm", { width: 0.1, height: 0.1, depth: 2.4 }, scene); arm.material = steel;
+    const head = B.MeshBuilder.CreateBox("bridge lamp head", { width: 0.42, height: 0.14, depth: 0.9 }, scene); head.material = glow;
+    const strip = B.MeshBuilder.CreateBox("bridge joint", { width: 1, height: 0.03, depth: 0.12 }, scene); strip.material = joint;
+    const P = [], A = [], H = [], J = [];
+    const M = (sx, sy, sz, yaw, x, y, z) => B.Matrix.Compose(new B.Vector3(sx, sy, sz), B.Quaternion.FromEulerAngles(0, yaw, 0), new B.Vector3(x, y, z));
+    let n = 0;
+    for (const run of runs) {
+      if (!run || run.length < 2) continue;
+      let acc = 0, nextLamp = 20, nextJoint = 30;
+      for (let i = 1; i < run.length; i++) {
+        const a = run[i - 1], b = run[i], d = Math.hypot(b.x - a.x, b.z - a.z); if (d < 1e-3) continue;
+        const yaw = Math.atan2(b.x - a.x, b.z - a.z);
+        while (nextLamp <= acc + d) {
+          const f = (nextLamp - acc) / d, x = a.x + (b.x - a.x) * f, y = a.y + (b.y - a.y) * f, z = a.z + (b.z - a.z) * f, nx = a.nx, nz = a.nz;
+          for (const side of [-1, 1]) {
+            const px = x + nx * side * (half + 0.95), pz = z + nz * side * (half + 0.95), ay = side > 0 ? yaw - Math.PI / 2 : yaw + Math.PI / 2;
+            P.push(M(1, 1, 1, 0, px, y + 5.5, pz));
+            A.push(M(1, 1, 1, ay, px - nx * side * 1.15, y + 10.9, pz - nz * side * 1.15));
+            H.push(M(1, 1, 1, ay, px - nx * side * 2.25, y + 10.8, pz - nz * side * 2.25));
+            n++;
+          }
+          nextLamp += low ? 70 : 45;
+        }
+        while (nextJoint <= acc + d) {
+          const f = (nextJoint - acc) / d;
+          J.push(M(half * 2, 1, 1, yaw, a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f + 0.035, a.z + (b.z - a.z) * f));
+          nextJoint += 60;
+        }
+        acc += d;
+      }
+    }
+    const put = (mesh, list) => { if (!list.length) { mesh.dispose(); return; } const buf = new Float32Array(list.length * 16); list.forEach((m, k) => m.copyToArray(buf, k * 16)); mesh.thinInstanceSetBuffer("matrix", buf, 16, true); mesh.thinInstanceRefreshBoundingInfo(false); mesh.alwaysSelectAsActiveMesh = true; mesh.isPickable = false; };
+    put(pole, P); put(arm, A); put(head, H); put(strip, J);
+    if (shadow && P.length) shadow.addShadowCaster(pole, false);
+    // anchored ships: bulk carriers / tankers / supply boats scattered 250 m–3 km off the deck (Guanabara-like bay traffic)
+    const hullM = new B.PBRMaterial("ship hull", scene); hullM.albedoColor = B.Color3.FromHexString("#2c3a46"); hullM.roughness = 0.6; hullM.metallic = 0.2;
+    const redM = new B.PBRMaterial("ship boot", scene); redM.albedoColor = B.Color3.FromHexString("#8c2f27"); redM.roughness = 0.7;
+    const whiteM = new B.PBRMaterial("ship house", scene); whiteM.albedoColor = B.Color3.FromHexString("#e6e6e1"); whiteM.roughness = 0.6;
+    const deckM = new B.PBRMaterial("ship deck", scene); deckM.albedoColor = B.Color3.FromHexString("#6b5a46"); deckM.roughness = 0.8;
+    let st = 777; const rnd = () => ((st = (st * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const pts = runs.flat(); if (!pts.length) return { lamps: n, joints: J.length, ships: 0 };
+    let ships = 0; const want = low ? 6 : 14, parts = [];
+    for (let k = 0; k < want * 4 && ships < want; k++) {
+      const q = pts[Math.floor(rnd() * pts.length)], side = rnd() < 0.5 ? -1 : 1, dist = 250 + rnd() * 2800;
+      const x = q.x + q.nx * side * dist, z = q.z + q.nz * side * dist;
+      if (pts.some((r) => Math.hypot(r.x - x, r.z - z) < 200)) continue;
+      const L = 60 + rnd() * 130, W = L * 0.15, yaw = rnd() * Math.PI * 2, root = new B.TransformNode("anchored ship", scene);
+      root.position.set(x, waterY - 1.2, z); root.rotation.y = yaw;
+      const hull = hullMesh(B, scene, "ship hull", { W, H: W * 0.62, L, R: W * 0.22, Rz: W * 0.55, taper: 0.08, nz: 14, y0: 0.25 * W * 0.62 }); hull.material = hullM; hull.parent = root;
+      const boot = hullMesh(B, scene, "ship boot", { W: W * 1.005, H: W * 0.62, L: L * 1.003, R: W * 0.22, Rz: W * 0.55, nz: 14, y0: 0, y1: 0.25 * W * 0.62 }); boot.material = redM; boot.parent = root;
+      const deck = B.MeshBuilder.CreateBox("ship deck", { width: W * 0.86, height: 0.3, depth: L * 0.7 }, scene); deck.material = deckM; deck.parent = root; deck.position.set(0, W * 0.62, L * 0.05);
+      const hs = W * (0.5 + rnd() * 0.3), house = B.MeshBuilder.CreateBox("ship house", { width: W * 0.8, height: hs, depth: L * 0.1 }, scene); house.material = whiteM; house.parent = root; house.position.set(0, W * 0.62 + hs / 2, -L * 0.38);
+      const funnel = B.MeshBuilder.CreateCylinder("ship funnel", { height: hs * 0.5, diameter: W * 0.22, tessellation: 10 }, scene); funnel.material = redM; funnel.parent = root; funnel.position.set(0, W * 0.62 + hs + hs * 0.25, -L * 0.43);
+      for (let c = 0; c < 4 && rnd() < 0.75; c++) { const cr = B.MeshBuilder.CreateBox("ship crane", { width: 0.6, height: W * 0.9, depth: 0.6 }, scene); cr.material = whiteM; cr.parent = root; cr.position.set(0, W * 0.62 + W * 0.45, -L * 0.2 + c * L * 0.17); }
+      parts.push(root); ships++;
+    }
+    for (const r of parts) atOrigin(B, r, () => batchChildren(B, r, null));
+    return { lamps: n, joints: J.length, ships };
   }
   /* Bay water band across a bridge span A→B: ends exactly at the span ends so land continues beyond them. */
   function bayWaterMesh(B, scene, A, Bp, level, halfWidth = 4500) {
@@ -1582,7 +1693,16 @@ void main(){
     const ball = (n, p, d, mat, sc) => { const m = B.MeshBuilder.CreateSphere("person " + n, { diameter: d * k, segments: 12 }, scene); m.parent = root; m.position = p; if (sc) m.scaling.set(...sc); m.material = mat; parts.push(m); return m; };
     const neck = V(P.neck), head = V(P.head), pelvis = V([0, 0.05, 0]);
     // torso: tapered (chest wider than waist) via two capsules
-    limb("torso", pelvis, neck.add(new B.Vector3(0, -0.06 * k, 0)), 0.15, jacket).scaling.x = 1.35;
+    {
+      // Lofted torso (rounded section, chest wider than waist) instead of a capsule.
+      const top = neck.add(new B.Vector3(0, -0.03 * k, 0)), d = top.subtract(pelvis), len = d.length(), dn = d.normalize();
+      const t = hullMesh(B, scene, "person torso", { W: 0.4 * k, H: len, L: 0.24 * k, R: 0.1 * k, Rz: 0.1 * k, taper: -0.18, nz: 8, heightAt: null });
+      t.parent = root; t.position = pelvis.clone(); t.material = jacket;
+      const axis = B.Vector3.Cross(B.Vector3.Up(), dn), ang = Math.acos(clamp(B.Vector3.Dot(B.Vector3.Up(), dn), -1, 1));
+      if (axis.length() > 1e-5) t.rotationQuaternion = B.Quaternion.RotationAxis(axis.normalize(), ang);
+      parts.push(t);
+      ball("collar", top.add(new B.Vector3(0, -0.02 * k, 0)), 0.2, jacket, [1.5, 0.45, 1.1]);
+    }
     ball("hips", V([0, 0.02, 0]), 0.3, pants, [1.25, 0.7, 0.9]);
     for (const sx of [-1, 1]) {
       const sh = V([0.19, P.neck[1] - 0.07, P.neck[2] - 0.02], sx), hip = V([0.1, 0, 0.02], sx);
@@ -1967,6 +2087,7 @@ void main(){
     stats.surfaces = enhanceSurfaces(B, scene);
 
     function update(info) {
+      WEATHER.wet = clamp(Number(info.wet) || 0, 0, 1); WEATHER.rain = clamp(Number(info.rain) || 0, 0, 1); WEATHER.time += info.dt || 0;
       const dt = info.dt || 0.016;
       clock += dt;
       frame++;
@@ -2028,7 +2149,9 @@ void main(){
         // Eye adaptation approximation: open up at night and in tunnels.
         const target = tunnel ? 1.55 : mix(1.9, 1.05, palette.day);
         const ip = pipeline.imageProcessing;
-        ip.exposure += (target - ip.exposure) * (1 - Math.exp(-dt * 1.6));
+        // Asymmetric adaptation (exposure-color-grading skill): the eye closes down fast in bright light, opens slowly in the dark.
+        const rate = target < ip.exposure ? 3.2 : 0.75;
+        ip.exposure += (target - ip.exposure) * (1 - Math.exp(-dt * rate));
         pipeline.bloomWeight = mix(0.55, 0.3, palette.day);
       }
       if (!locked && frame > 30) {
@@ -2067,6 +2190,7 @@ void main(){
         attachModel(B, scene, car, key, { ...opt, shadow: shadowGen }).then((g) => { if (g) { tracked.push(car); stats.glb = (stats.glb || 0) + 1; } }).catch((e) => { if (!stats.glbError) stats.errors.push("glb: " + e.message); stats.glbError = true; });
       },
       bayWater(A, Bp, level) { try { bayWaterMesh(B, scene, A, Bp, level); stats.bays = (stats.bays || 0) + 1; adoptWater(); } catch (e) { stats.errors.push("bay: " + e.message); } },
+      bridgeKit(runs, half, waterY) { try { const r = bridgeKit(B, scene, runs, half, waterY, shadowGen, prof.tier !== "full"); stats.bridgeKit = r; return r; } catch (e) { stats.errors.push("bridge kit: " + e.message); } },
       barriers(runs, offset, material) { try { const m = barrierRibbon(B, scene, runs, offset, material); if (m) { shadowGen?.addShadowCaster(m, false); stats.barriers = true; } } catch (e) { stats.errors.push("barriers: " + e.message); } },
       scatter(samples, roadHalf, opt = {}) {
         try {
@@ -2080,7 +2204,7 @@ void main(){
     };
   }
 
-  const api = { seatDriver, humanFigure, hullGeometry, hullMesh, wheelArches, detailModel, buildParts, restyleVehicle, riderParts, mappedTunnelEnvelope, tunnelEnvelope, attachModel, pickModel, buildingKit, mergeBuildings, archetype, enhanceStructures, terrainMaterial, createHills, scatterVegetation, governStep, optimizeModel, batchChildren, carSections, surfacePixels, profile, skyPalette, chaseStep, wrap, setup, createShadows, crown, optimizeVehicle, enhanceSurfaces };
+  const api = { WEATHER, seatDriver, humanFigure, hullGeometry, hullMesh, wheelArches, detailModel, buildParts, restyleVehicle, riderParts, mappedTunnelEnvelope, tunnelEnvelope, attachModel, pickModel, buildingKit, mergeBuildings, archetype, enhanceStructures, terrainMaterial, createHills, scatterVegetation, governStep, optimizeModel, batchChildren, carSections, surfacePixels, profile, skyPalette, chaseStep, wrap, setup, createShadows, crown, optimizeVehicle, enhanceSurfaces };
   if (typeof module === "object" && module.exports) module.exports = api;
   root.RotaRealism = api;
 })(typeof window !== "undefined" ? window : globalThis);

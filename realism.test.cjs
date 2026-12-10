@@ -52,4 +52,7 @@ for (const kind of ['asphalt', 'grass']) {
 }
 for (const k of ['bus','police','ambulance','scooter']) { const d = R.detailModel(k); assert(Array.isArray(d) && d.length > 8 && d.every((q) => q.slice(1, 7).every(Number.isFinite)), k + ' detail parts'); }
 assert.equal(R.detailModel('hatch'), null);
+assert(R.WEATHER && 'wet' in R.WEATHER && 'rain' in R.WEATHER, 'shared weather state for wet surfaces');
+{ const g = R.hullGeometry({ W: 2, H: 1.5, L: 4, R: 0.3, Rz: 0.5, taper: 0.1, y0: 0.4, y1: 1.1 }); assert(g.pos.length % 3 === 0 && g.idx.length % 3 === 0 && g.lid.length > 0, 'banded hull exposes lid faces');
+  let minY = 1e9, maxY = -1e9; for (let i = 1; i < g.pos.length; i += 3) { minY = Math.min(minY, g.pos[i]); maxY = Math.max(maxY, g.pos[i]); } assert(minY >= 0.4 - 1e-9 && maxY <= 1.1 + 1e-9, 'band clamps height'); }
 console.log('PASS: realism chase camera, sky palette, governor, silhouettes and surfaces');
