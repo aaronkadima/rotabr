@@ -1008,7 +1008,10 @@ void main(){
     const arm = B.MeshBuilder.CreateBox("bridge lamp arm", { width: 0.1, height: 0.1, depth: 2.4 }, scene); arm.material = steel;
     const head = B.MeshBuilder.CreateBox("bridge lamp head", { width: 0.42, height: 0.14, depth: 0.9 }, scene); head.material = glow;
     const strip = B.MeshBuilder.CreateBox("bridge joint", { width: 1, height: 0.03, depth: 0.12 }, scene); strip.material = joint;
-    const P = [], A = [], H = [], J = [];
+    const P = [], A = [], H = [], J = [], PR = [], GD = [];
+    const pierM = new B.PBRMaterial("bridge pier", scene); pierM.albedoColor = B.Color3.FromHexString("#9c9b94"); pierM.roughness = 0.9;
+    const pier = B.MeshBuilder.CreateBox("bridge pier", { size: 1 }, scene); pier.material = pierM;
+    const girder = B.MeshBuilder.CreateBox("bridge girder", { width: 1, height: 1.6, depth: 1 }, scene); girder.material = pierM;
     const M = (sx, sy, sz, yaw, x, y, z) => B.Matrix.Compose(new B.Vector3(sx, sy, sz), B.Quaternion.FromEulerAngles(0, yaw, 0), new B.Vector3(x, y, z));
     let n = 0;
     for (const run of runs) {
@@ -1029,15 +1032,19 @@ void main(){
           nextLamp += low ? 70 : 45;
         }
         while (nextJoint <= acc + d) {
-          const f = (nextJoint - acc) / d;
-          J.push(M(half * 2, 1, 1, yaw, a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f + 0.035, a.z + (b.z - a.z) * f));
+          const f = (nextJoint - acc) / d, jy = a.y + (b.y - a.y) * f, jx = a.x + (b.x - a.x) * f, jz = a.z + (b.z - a.z) * f;
+          J.push(M(half * 2, 1, 1, yaw, jx, jy + 0.035, jz));
+          // twin piers under every joint (beam/box-girder crossing), from the girder soffit into the water
+          const g = jy - 1.4 - (waterY - 4);
+          if (g > 2) for (const sd of [-1, 1]) PR.push(M(2.2, g, 2.2, yaw, jx + a.nx * sd * half * 0.55, jy - 1.4 - g / 2, jz + a.nz * sd * half * 0.55));
+          GD.push(M(half * 2 + 1.2, 1, 60, yaw, jx, jy - 0.9, jz));
           nextJoint += 60;
         }
         acc += d;
       }
     }
     const put = (mesh, list) => { if (!list.length) { mesh.dispose(); return; } const buf = new Float32Array(list.length * 16); list.forEach((m, k) => m.copyToArray(buf, k * 16)); mesh.thinInstanceSetBuffer("matrix", buf, 16, true); mesh.thinInstanceRefreshBoundingInfo(false); mesh.alwaysSelectAsActiveMesh = true; mesh.isPickable = false; };
-    put(pole, P); put(arm, A); put(head, H); put(strip, J);
+    put(pole, P); put(arm, A); put(head, H); put(strip, J); put(pier, PR); put(girder, GD);
     if (shadow && P.length) shadow.addShadowCaster(pole, false);
     // anchored ships: bulk carriers / tankers / supply boats scattered 250 m–3 km off the deck (Guanabara-like bay traffic)
     const hullM = new B.PBRMaterial("ship hull", scene); hullM.albedoColor = B.Color3.FromHexString("#2c3a46"); hullM.roughness = 0.6; hullM.metallic = 0.2;
@@ -1672,6 +1679,8 @@ void main(){
     //        pelvis      neck            head            shoulderX  elbow            hand            knee            foot
     drive: { neck: [0, 0.6, -0.1], head: [0, 0.8, -0.08], elbow: [0.24, 0.32, 0.2], hand: [0.17, 0.46, 0.46], knee: [0.12, 0.12, 0.46], foot: [0.13, -0.3, 0.6] },
     ride:  { neck: [0, 0.58, 0.18], head: [0, 0.76, 0.27], elbow: [0.27, 0.3, 0.4], hand: [0.3, 0.33, 0.64], knee: [0.17, 0.08, 0.4], foot: [0.16, -0.38, 0.32] },
+    bike:  { neck: [0, 0.56, 0.2], head: [0, 0.74, 0.3], elbow: [0.22, 0.34, 0.38], hand: [0.21, 0.26, 0.6], knee: [0.13, 0.12, 0.32], foot: [0.12, -0.42, 0.18] },
+    walk:  { neck: [0, 0.62, 0.03], head: [0, 0.81, 0.05], elbow: [0.24, 0.32, -0.04], hand: [0.25, 0.06, 0.06], knee: [0.11, -0.42, 0.1], foot: [0.12, -0.84, -0.05] },
     stand: { neck: [0, 0.62, 0.06], head: [0, 0.81, 0.09], elbow: [0.23, 0.3, 0.2], hand: [0.22, 0.17, 0.37], knee: [0.11, -0.4, 0.06], foot: [0.12, -0.84, 0.02] },
   };
   function humanFigure(B, scene, parent, o = {}) {
@@ -1694,13 +1703,12 @@ void main(){
     const neck = V(P.neck), head = V(P.head), pelvis = V([0, 0.05, 0]);
     // torso: tapered (chest wider than waist) via two capsules
     {
-      // Lofted torso (rounded section, chest wider than waist) instead of a capsule.
+      // Torso: flattened capsule (abdomen) + wider elliptical chest, so the silhouette tapers from shoulders to waist.
       const top = neck.add(new B.Vector3(0, -0.03 * k, 0)), d = top.subtract(pelvis), len = d.length(), dn = d.normalize();
-      const t = hullMesh(B, scene, "person torso", { W: 0.4 * k, H: len, L: 0.24 * k, R: 0.1 * k, Rz: 0.1 * k, taper: -0.18, nz: 8, heightAt: null });
-      t.parent = root; t.position = pelvis.clone(); t.material = jacket;
+      const t = limb("abdomen", pelvis, top.subtract(dn.scale(0.12 * k)), 0.14, jacket); t.scaling.set(1.2, 1, 0.82);
+      const chest = ball("chest", pelvis.add(dn.scale(len * 0.66)), 0.36, jacket, [1.12, 0.95, 0.68]);
       const axis = B.Vector3.Cross(B.Vector3.Up(), dn), ang = Math.acos(clamp(B.Vector3.Dot(B.Vector3.Up(), dn), -1, 1));
-      if (axis.length() > 1e-5) t.rotationQuaternion = B.Quaternion.RotationAxis(axis.normalize(), ang);
-      parts.push(t);
+      if (axis.length() > 1e-5) chest.rotationQuaternion = B.Quaternion.RotationAxis(axis.normalize(), ang);
       ball("collar", top.add(new B.Vector3(0, -0.02 * k, 0)), 0.2, jacket, [1.5, 0.45, 1.1]);
     }
     ball("hips", V([0, 0.02, 0]), 0.3, pants, [1.25, 0.7, 0.9]);
@@ -1733,6 +1741,55 @@ void main(){
   const SEATS = { hatch: [0.3, -0.075], van: [0.31, 0.13], pickup: [0.32, -0.005] };
   const JACKETS = ["#2f3d4a", "#6a2f2f", "#3d5a3a", "#d8d6cf", "#24272b", "#7a6a4a", "#40507a"];
   let seatN = 0;
+  /* Cabin and running-gear detail for the procedural cars (model-procedural-3d-cars / vehicle-tape-drawing skills):
+   * dashboard with cluster hood, seats front and rear, console, interior mirror; brake rotor on the spinning hub
+   * and a caliper on the upright that does not spin. Batched per material. */
+  const CABIN = { hatch: { dash: 0.12, front: -0.075, rear: -0.29, f: 0.3 }, van: { dash: 0.3, front: 0.13, rear: -0.1, f: 0.31 }, pickup: { dash: 0.17, front: -0.005, rear: null, f: 0.32 } };
+  function carDetail(B, scene, car, key, env, low) {
+    const c = CABIN[key];
+    if (!c || !car.shell) return 0;
+    const v = car.v, y = (f) => f * v.h - 0.48 * v.h, root = new B.TransformNode("cabin detail", scene);
+    root.parent = car.shell;
+    const dark = env.mat("cabin dark", "#24262a", 0, 0.7), fabric = env.mat("cabin fabric", "#3a3e45", 0, 0.95), trimM = env.mat("cabin trim", "#8f959a", 0.6, 0.35), screen = env.mat("cabin screen", "#0d1a24", 0.2, 0.2);
+    const add = (m, mat) => { m.parent = root; m.material = mat; m.isPickable = false; return m; };
+    const box = (w, h, l, x, yy, z, mat) => { const m = add(B.MeshBuilder.CreateBox("cabin part", { width: w, height: h, depth: l }, scene), mat); m.position.set(x, yy, z); return m; };
+    const hull = (o, x, yy, z, mat, rx = 0) => { const m = add(hullMesh(B, scene, "cabin hull", o), mat); m.position.set(x, yy, z); m.rotation.x = rx; return m; };
+    // dashboard with instrument hood and centre screen
+    hull({ W: v.w * 0.84, H: 0.24, L: 0.5, R: 0.09, Rz: 0.14, taper: 0.1, nz: 8 }, 0, y(0.5), c.dash * v.l, dark);
+    hull({ W: 0.44, H: 0.1, L: 0.2, R: 0.05, Rz: 0.06, nz: 6 }, -0.215 * v.w, y(0.5) + 0.22, c.dash * v.l - 0.1, dark);
+    box(0.26, 0.15, 0.02, 0, y(0.5) + 0.2, c.dash * v.l - 0.26, screen).rotation.x = -0.35;
+    box(0.06, 0.04, 0.16, 0, y(0.92), c.dash * v.l + 0.1, dark); // interior mirror
+    box(0.16, 0.18, 0.62, 0, y(c.f) - 0.02, c.front * v.l + 0.15, dark); // console
+    box(v.w * 0.84, 0.02, 0.04, 0, y(0.5) + 0.12, c.dash * v.l - 0.25, trimM); // trim strip
+    // front seats: cushion + reclined backrest + headrest
+    for (const sx of [-1, 1]) {
+      const x = sx * 0.215 * v.w, z = c.front * v.l;
+      hull({ W: 0.5, H: 0.14, L: 0.52, R: 0.06, Rz: 0.08, nz: 6 }, x, y(c.f) - 0.12, z + 0.08, fabric);
+      hull({ W: 0.5, H: 0.66, L: 0.13, R: 0.06, Rz: 0.05, taper: 0.12, nz: 4 }, x, y(c.f) - 0.04, z - 0.2, fabric, -0.22);
+      hull({ W: 0.26, H: 0.18, L: 0.1, R: 0.06, Rz: 0.04, nz: 4 }, x, y(c.f) + 0.62, z - 0.34, fabric, -0.22);
+    }
+    if (c.rear !== null) {
+      const z = c.rear * v.l;
+      hull({ W: v.w * 0.82, H: 0.14, L: 0.5, R: 0.06, Rz: 0.08, nz: 6 }, 0, y(c.f) - 0.1, z + 0.06, fabric);
+      hull({ W: v.w * 0.82, H: 0.6, L: 0.13, R: 0.06, Rz: 0.05, nz: 4 }, 0, y(c.f) - 0.02, z - 0.22, fabric, -0.18);
+    }
+    let n = 0;
+    if (!low && car.wheels) {
+      const rotorM = env.mat("brake rotor", "#7b7f82", 0.8, 0.45), calM = env.mat("brake caliper", "#b3302a", 0.3, 0.45);
+      for (const w of car.wheels) {
+        if (!w.spin || !w.pivot) continue;
+        const r = Math.max(0.2, w.rest + 0.48 * v.h), inward = -Math.sign(w.x || 1) * 0.06;
+        const rot = B.MeshBuilder.CreateCylinder("brake rotor", { diameter: r * 1.2, height: 0.025, tessellation: 20 }, scene);
+        rot.parent = w.spin; rot.rotation.z = Math.PI / 2; rot.position.x = inward; rot.material = rotorM; rot.isPickable = false;
+        const cal = B.MeshBuilder.CreateBox("brake caliper", { width: 0.06, height: r * 0.42, depth: r * 0.32 }, scene);
+        cal.parent = w.pivot; cal.position.set(inward, r * 0.36, -r * 0.32); cal.rotation.x = 0.7; cal.material = calM; cal.isPickable = false;
+        n += 2;
+      }
+    }
+    atOrigin(B, car.root, () => batchChildren(B, root, null));
+    for (const m of root.getChildMeshes(false)) { m.isPickable = false; m.receiveShadows = true; }
+    return n + 1;
+  }
   function seatDriver(B, scene, car, key, env) {
     const seat = SEATS[key];
     if (!seat || !car.shell) return null;
@@ -1890,7 +1947,48 @@ void main(){
       PERSON(0, 1.06, 0.0, "#1b1d20", "stand", { pants: "#a48d6b", helmet: "#4b5054", visor: "#ff8a3d" }),
     ];
   }
-  const DETAIL = { bus: busParts, police: policeParts, ambulance: ambulanceParts, scooter: scooterParts };
+  /* Urban bicycle (aluminium frame, drop of the top tube, rack) with a helmeted cyclist on the pedals. */
+  function bicycleParts() {
+    const F = "#2f7bd0", K = "#16181a", S = "#c9ccce", T = (r, a, b, c = F) => ["tube", r, 0, 0, 0, 0, 0, c, "", { a, b }];
+    const rear = [0, 0.34, -0.52], front = [0, 0.34, 0.55], bb = [0, 0.3, -0.02], seat = [0, 0.86, -0.22], head = [0, 0.86, 0.42];
+    const P = [
+      ["wheel", 0.68, 0.035, 0.68, 0, 0.34, -0.52, K, "", { spoked: true }], ["wheel", 0.68, 0.035, 0.68, 0, 0.34, 0.55, K, "", { spoked: true }],
+      T(0.04, bb, seat), T(0.038, seat, head), T(0.042, bb, head), T(0.026, bb, rear), T(0.024, seat, rear),
+      T(0.03, head, front, S), T(0.03, [0, 0.86, 0.42], [0, 1.0, 0.4], S),
+      ["box", 0.56, 0.03, 0.04, 0, 1.0, 0.38, K], ["box", 0.12, 0.05, 0.24, 0, 0.9, -0.24, K],
+      ["cyl", 0.17, 0, 0.012, 0.06, 0.3, -0.02, S, "", { axis: "x" }],
+      ["box", 0.04, 0.03, 0.16, 0.1, 0.18, 0.02, K], ["box", 0.04, 0.03, 0.16, -0.1, 0.42, -0.06, K],
+      ["box", 0.26, 0.02, 0.32, 0, 0.66, -0.58, S],
+      ["lamp", 0.07, 0.05, 0.04, 0, 0.92, 0.5, "#fff3d0", "glow"], ["lamp", 0.06, 0.04, 0.03, 0, 0.62, -0.75, "#ff2821", "glow"],
+      PERSON(0, 0.92, -0.2, "#e0662a", "bike", { pants: "#2b2f36", helmet: "#f2f3f1", visor: "#2a3640" }),
+    ];
+    return P;
+  }
+  function pedestrianParts() {
+    const J = ["#7a3b3b", "#2f5f8a", "#3d5a3a", "#d8c9a6", "#5b4a7a", "#c0702a"], k = (pedestrianParts.n = (pedestrianParts.n || 0) + 1);
+    return [PERSON(0, 0.95, 0, J[k % J.length], "walk", { pants: ["#25292e", "#3b4f6b", "#6b5a46"][k % 3], skin: ["#b98a63", "#8a5a3c", "#e0b896", "#5e3b26"][k % 4] })];
+  }
+  /* Bus shelter laid along the kerb: local +Z = road direction, -X = towards the carriageway. Long side parallel to the
+   * road, glass back wall on the property side, bench facing the road, end panel with route map, pole with bus sign. */
+  function busStopParts() {
+    const G = "#a9b8bd", K = "#3c4246", L = 4.2, D = 1.6, H = 2.45, P = [];
+    P.push(H_(D + 0.25, 0.12, L + 0.3, 0.08, H, 0, "#2f6f8f", { R: 0.05, Rz: 0.12 }));
+    for (const z of [-L / 2 + 0.1, L / 2 - 0.1]) { P.push(["box", 0.08, H, 0.08, D / 2, H / 2, z, K]); P.push(["box", 0.08, H, 0.08, -D / 2 + 0.1, H / 2, z, K]); }
+    P.push(["glass", 0.03, 1.9, L - 0.3, D / 2 + 0.02, 1.25, 0, G]);
+    P.push(["box", 0.05, 0.08, L - 0.2, D / 2, 0.3, 0, K]);
+    P.push(["glass", D - 0.3, 1.9, 0.03, 0.15, 1.25, L / 2 - 0.1, G]);
+    P.push(["text", D - 0.4, 0.9, 0, 0.15, 1.35, -L / 2 + 0.11, "#ffffff", "", { face: "+z", text: "LINHAS 001 · 015 · 202", fg: "#1c2a33", bg: "#f4f1e6" }]);
+    P.push(["box", D - 0.3, 1.9, 0.03, 0.15, 1.25, -L / 2 + 0.1, "#2f6f8f"]);
+    P.push(["box", 0.42, 0.06, L * 0.6, D / 2 - 0.3, 0.48, 0, "#8a6a4a"]);
+    P.push(["box", 0.06, 0.42, L * 0.6, D / 2 - 0.1, 0.72, 0, "#8a6a4a"]);
+    for (const z of [-L * 0.25, L * 0.25]) P.push(["box", 0.06, 0.45, 0.06, D / 2 - 0.3, 0.23, z, K]);
+    P.push(["cyl", 0.08, 0, 2.9, -D / 2 - 0.35, 1.45, L / 2 + 0.6, "#9aa1a6", "", { axis: "y" }]);
+    P.push(["text", 0.62, 0.22, 0, -D / 2 - 0.35, 2.75, L / 2 + 0.6, "#ffffff", "", { face: "-x", text: "ÔNIBUS", fg: "#ffffff", bg: "#1f5fae" }]);
+    P.push(["text", 0.62, 0.22, 0, -D / 2 - 0.33, 2.75, L / 2 + 0.6, "#ffffff", "", { face: "+x", text: "ÔNIBUS", fg: "#ffffff", bg: "#1f5fae" }]);
+    P.push(["box", D + 1.4, 0.14, L + 2, -0.2, 0.07, 0, "#b8b4aa"]);
+    return P;
+  }
+  const DETAIL = { busstop: busStopParts, bus: busParts, police: policeParts, ambulance: ambulanceParts, scooter: scooterParts, cyclist: bicycleParts, pedestrian: pedestrianParts };
   function textTexture(B, scene, spec) {
     const t = new B.DynamicTexture("decal " + spec.text, { width: 512, height: 128 }, scene, true);
     const c = t.getContext();
@@ -1918,9 +2016,16 @@ void main(){
     for (const [shape, w, h, l, x, y, z, color, tag, extra] of list) {
       let m;
       if (shape === "person") {
-        const f = humanFigure(B, scene, parent, { x, y, z, scale: w, pose: tag || "drive", jacket: color, pants: extra?.pants, helmet: extra?.helmet, visor: extra?.visor, env });
+        const f = humanFigure(B, scene, parent, { x, y, z, scale: w, pose: tag || "drive", jacket: color, pants: extra?.pants, skin: extra?.skin, helmet: extra?.helmet, visor: extra?.visor, env });
         out.meshes.push(...f.meshes);
         continue;
+      }
+      if (shape === "tube") {
+        const a = new B.Vector3(...extra.a), b2 = new B.Vector3(...extra.b), d = b2.subtract(a), len = d.length();
+        m = B.MeshBuilder.CreateCylinder(name + " tube", { diameter: w, height: len, tessellation: 10 }, scene);
+        m.position = a.add(b2).scale(0.5); const dn = d.normalize(), ax = B.Vector3.Cross(B.Vector3.Up(), dn), an = Math.acos(clamp(B.Vector3.Dot(B.Vector3.Up(), dn), -1, 1));
+        if (ax.length() > 1e-5) m.rotationQuaternion = B.Quaternion.RotationAxis(ax.normalize(), an);
+        m.parent = parent; m.material = matFor(shape, color, tag); m.isPickable = false; out.meshes.push(m); continue;
       }
       if (shape === "hull") {
         m = hullMesh(B, scene, name + " body", { W: w, H: h, L: l, ...(extra || {}), lidMat: matFor("box", extra?.lid || "#24272a") });
@@ -1928,6 +2033,19 @@ void main(){
       } else if (shape === "disc") {
         m = B.MeshBuilder.CreateDisc(name + " well", { radius: w, tessellation: 24 }, scene);
         m.rotation.y = extra?.face === "+x" ? -Math.PI / 2 : Math.PI / 2;
+      } else if (shape === "wheel" && extra?.spoked) {
+        // Spoked bicycle wheel: torus tyre, thin rim, hub and 12 spokes.
+        m = B.MeshBuilder.CreateTorus(name + " tyre", { diameter: w - 0.045, thickness: 0.045, tessellation: 28 }, scene);
+        m.rotation.z = Math.PI / 2;
+        const chrome = matFor("chrome", "#aeb3b6");
+        const rim = B.MeshBuilder.CreateTorus(name + " rim", { diameter: w - 0.11, thickness: 0.018, tessellation: 24 }, scene);
+        rim.rotation.z = Math.PI / 2; rim.parent = parent; rim.position.set(x, y, z); rim.material = chrome; out.meshes.push(rim);
+        const hub = B.MeshBuilder.CreateCylinder(name + " hub", { diameter: 0.05, height: 0.09, tessellation: 10 }, scene);
+        hub.rotation.z = Math.PI / 2; hub.parent = parent; hub.position.set(x, y, z); hub.material = chrome; out.meshes.push(hub);
+        for (let k = 0; k < 12; k++) {
+          const a = (k / 12) * Math.PI * 2, sp = B.MeshBuilder.CreateCylinder(name + " spoke", { diameter: 0.005, height: (w - 0.12) / 2, tessellation: 4 }, scene);
+          sp.parent = parent; sp.position.set(x + (k % 2 ? 0.015 : -0.015), y + Math.cos(a) * (w - 0.12) / 4, z + Math.sin(a) * (w - 0.12) / 4); sp.rotation.x = a; sp.material = chrome; out.meshes.push(sp);
+        }
       } else if (shape === "wheel") {
         m = B.MeshBuilder.CreateCylinder(name + " tyre", { diameter: w, height: h, tessellation: 20 }, scene);
         m.rotation.z = Math.PI / 2;
@@ -1936,7 +2054,7 @@ void main(){
         out.meshes.push(rim);
       } else if (shape === "cyl") {
         m = B.MeshBuilder.CreateCylinder(name + " tank", { diameter: w, height: l, tessellation: 28 }, scene);
-        if (extra?.axis === "y") m.rotation.x = extra.tilt || 0; else m.rotation.x = Math.PI / 2;
+        if (extra?.axis === "y") m.rotation.x = extra.tilt || 0; else if (extra?.axis === "x") m.rotation.z = Math.PI / 2; else m.rotation.x = Math.PI / 2;
       } else if (shape === "sphere") {
         m = B.MeshBuilder.CreateSphere(name, { diameter: 1, segments: 10 }, scene);
         m.scaling.set(w, h, l);
@@ -2204,7 +2322,7 @@ void main(){
     };
   }
 
-  const api = { WEATHER, seatDriver, humanFigure, hullGeometry, hullMesh, wheelArches, detailModel, buildParts, restyleVehicle, riderParts, mappedTunnelEnvelope, tunnelEnvelope, attachModel, pickModel, buildingKit, mergeBuildings, archetype, enhanceStructures, terrainMaterial, createHills, scatterVegetation, governStep, optimizeModel, batchChildren, carSections, surfacePixels, profile, skyPalette, chaseStep, wrap, setup, createShadows, crown, optimizeVehicle, enhanceSurfaces };
+  const api = { WEATHER, carDetail, seatDriver, humanFigure, hullGeometry, hullMesh, wheelArches, detailModel, buildParts, restyleVehicle, riderParts, mappedTunnelEnvelope, tunnelEnvelope, attachModel, pickModel, buildingKit, mergeBuildings, archetype, enhanceStructures, terrainMaterial, createHills, scatterVegetation, governStep, optimizeModel, batchChildren, carSections, surfacePixels, profile, skyPalette, chaseStep, wrap, setup, createShadows, crown, optimizeVehicle, enhanceSurfaces };
   if (typeof module === "object" && module.exports) module.exports = api;
   root.RotaRealism = api;
 })(typeof window !== "undefined" ? window : globalThis);

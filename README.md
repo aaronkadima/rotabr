@@ -635,3 +635,28 @@ Skills de gráficos de terceiros (licença MIT) foram instalados em `.claude/ski
 - **Exposição** (exposure-color-grading): a adaptação do olho ficou assimétrica. Ao sair do túnel a exposição fecha rápido; ao entrar no escuro ela abre devagar.
 - **Personagens** (procedural-geometry): o tronco agora é moldado (peito mais largo que a cintura) e tem gola.
 - **Medidas** (entropia de cor, densidade de bordas e contraste, com HUD fora do quadro): na ponte, a densidade de bordas passou de 0,009 para 0,049, a entropia de 3,52 para 4,13 e o contraste de 104 para 125.
+
+## DEV 0.99.5 — pontes por tipo, recuo das casas, abrigos, bicicletas, interiores e carregamento leve
+
+- **Novos skills gratuitos (MIT) em `.claude/skills/`:**
+  - de **MengTo/Skills**: `model-procedural-3d-cars` (carros a partir de pontos de referência, com caixas de roda, vidros, faróis embutidos, cabine e níveis de detalhe), `rig-modular-characters`, `optimize-threejs-games`, `build-mobile-threejs-games`, `build-japanese-driving-towns` e `build-custom-car-garages`;
+  - `vehicle-tape-drawing` (**josazar/skill-endless-scene**);
+  - `threejs-asset-pipeline` (**CloudAI-X/threejs-skills**).
+- **Pontes conforme o tipo no OSM** (`bridge:structure`, ou o nome como pista):
+  - **estaiada**: pilone em A (um no meio ou dois a 1/3 do vão) e leque de estais dos dois lados;
+  - **pênsil**: duas torres, cabo principal parabólico e pendurais;
+  - **arco**: arcos metálicos com pendurais e contraventamento;
+  - **treliça**: banzos, montantes, diagonais e pórticos;
+  - **viga ou viaduto**: pilares até o terreno.
+  - A travessia Rio–Niterói ganhou viga-caixão sob o tabuleiro e pilares duplos dentro d'água a cada junta.
+- **Recuo das casas:** prédios que caíam sobre o acostamento ou a calçada são afastados até o alinhamento (acostamento + calçada de 3,2 m). Casas recebem mais 3,2 m de recuo frontal, com muro e portão metálico. Prédios muito sobre a pista continuam descartados.
+- **Abrigos de ônibus:** agora ficam ao longo do meio-fio, com cobertura arredondada, vidro ao fundo e na lateral, painel com as linhas, banco de frente para a via e poste com placa de ônibus.
+- **Bicicletas e pessoas:**
+  - Ciclistas usam bicicleta de verdade: quadro em tubos, rodas raiadas com pneu, coroa, pedais, bagageiro e luzes, com o ciclista de capacete pedalando.
+  - Pedestres caminham e têm tronco com peito e abdômen.
+- **Carros por dentro:** painel com capô dos instrumentos e tela central, console, retrovisor interno, bancos dianteiros com encosto e apoio de cabeça, e banco traseiro. Nas rodas, disco de freio girando com o cubo e pinça vermelha fixa na manga. O vidro ficou um pouco mais escuro, para não mostrar as junções do teto.
+- **Carregamento mais leve:**
+  - MapLibre (0,8 MB) e three.js (0,7 MB) só baixam quando o Mapa 3D é aberto pela primeira vez.
+  - O serializador glTF só baixa ao exportar a cena.
+  - O WASM do Havok (2 MB) baixa quando o navegador fica ocioso, depois que a tela inicial aparece.
+  - No total são cerca de 1,7 MB a menos antes da primeira tela, e 2 MB do Havok passam para depois dela.

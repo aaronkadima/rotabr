@@ -27,9 +27,18 @@ function polygon(e,bucket){
  const geo=e.geometry;if(!geo||geo.length<4||geo.length>200||geo[0].lat!==geo.at(-1).lat||geo[0].lon!==geo.at(-1).lon)return;
  const pts=geo.slice(0,-1).map(q=>toWorld(q.lat,q.lon));
  if(pts.length<3||pts.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.z)))return;
+ let cx=pts.reduce((s,p)=>s+p.x,0)/pts.length,cz=pts.reduce((s,p)=>s+p.z,0)/pts.length,center=v(cx,0,cz);
+ // Building line: the modelled carriageway is narrower than many real streets, so footprints that would sit on the
+ // shoulder/sidewalk are moved back to the building line (sidewalk 3.2 m) plus a front yard for houses (recuo).
+ const tg=e.tags||{},bt=String(tg.building||""),lv=tagNum(tg["building:levels"],0);let area0=0;for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length];area0+=a.x*b.z-b.x*a.z}area0=Math.abs(area0)/2;
+ const isHouse=/^(house|detached|semidetached_house|terrace|bungalow|cabin)$/.test(bt)||(/^(residential|yes)$/.test(bt)&&(lv?lv<=2:true)&&area0<260&&!tg.shop&&!tg.amenity);
+ const halfR=ctx.roadHalf?ctx.roadHalf():3.6,front=halfR+1.6+3.2+(isHouse?3.2:.3);let setback=null;
+ if(window.RotaRealism){let dmin=Infinity;for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length],L=Math.hypot(b.x-a.x,b.z-a.z);for(let j=0,n=Math.max(1,Math.min(24,Math.ceil(L/3)));j<n;j++){const f=j/n;dmin=Math.min(dmin,nearest(v(a.x+(b.x-a.x)*f,0,a.z+(b.z-a.z)*f)).d)}}
+  const qc=nearest(center);if(qc.d<halfR+1)return;
+  if(dmin<front){const shift=front-dmin+.15;if(shift>16)return;const rp=sample(qc.s).p,dir=v(cx-rp.x,0,cz-rp.z).normalize();for(const p of pts){p.x+=dir.x*shift;p.z+=dir.z*shift}cx+=dir.x*shift;cz+=dir.z*shift;center=v(cx,0,cz)}
+  if(isHouse){const qn=nearest(center),sm=sample(qn.s),side=Math.sign((cx-sm.p.x)*sm.n.x+(cz-sm.p.z)*sm.n.z)||1;let lo=Infinity,hi=-Infinity;for(const p of pts){const u=(p.x-sm.p.x)*sm.d.x+(p.z-sm.p.z)*sm.d.z;lo=Math.min(lo,u);hi=Math.max(hi,u)}setback={sm,side,lo,hi}}}
  // Avoid buildings intersecting the simulated road.
  if(pts.some(p=>nearest(p).d<(window.RotaRealism?4.6:6)))return;
- let cx=pts.reduce((s,p)=>s+p.x,0)/pts.length,cz=pts.reduce((s,p)=>s+p.z,0)/pts.length,center=v(cx,0,cz);
  if(nearest(center).d<(window.RotaRealism?6:9)||nearest(center).d>450)return;
  const volume=window.RotaAtlas.buildingVolume(e.tags),height=volume.top-volume.base;
  const tys=pts.map(terrainAt).concat(terrainAt(center)),floor=Math.max(...tys)+.02,low=Math.min(...tys)-.3,base=floor+volume.base,wall=mat("osm facade "+volume.kind,volume.color),roof=mat("osm roof","#555c59");
@@ -50,6 +59,10 @@ function polygon(e,bucket){
  if(remaining.length===3)tri.push(remaining[0],remaining[2],remaining[1]);
  if(tri.length){let rp=pts.flatMap(p=>[p.x,base+height+.02,p.z]),rn=[];B.VertexData.ComputeNormals(rp,tri,rn);let data=new B.VertexData();data.positions=rp;data.indices=tri;data.normals=rn;let rm=new B.Mesh("OSM roof "+e.id,scene);data.applyToMesh(rm);rm.material=roof;roof.backFaceCulling=false;add(rm,bucket)}
  }
+ if(setback){const {sm,side,lo,hi}=setback,line=halfR+1.6+3.2+.35,wallM=mat("house wall "+(e.id%4),["#e9dfc9","#d9c7a8","#cfd6cf","#eadad3"][e.id%4],0,.9),gateM=mat("house gate","#2c2f31",.6,.5),len=hi-lo+1.2,mid=(lo+hi)/2,yaw=Math.atan2(sm.d.x,sm.d.z),gy=floor;
+  const at=u=>v(sm.p.x+sm.d.x*u+sm.n.x*side*line,0,sm.p.z+sm.d.z*u+sm.n.z*side*line);
+  if(len>3){const g=Math.min(3.2,len*.4),gateU=mid+(e.id%2?-1:1)*Math.max(0,len/2-g/2-.6);for(const [a,b] of [[mid-len/2,gateU-g/2],[gateU+g/2,mid+len/2]])if(b-a>.3){const m=cube("house front wall",.2,1.7,b-a,at((a+b)/2).add(v(0,gy+.85,0)),wallM,bucket,yaw);m.metadata={rotaBuilding:true}}
+   const gt=cube("house gate",.08,1.6,g,at(gateU).add(v(0,gy+.82,0)),gateM,bucket,yaw);gt.metadata={rotaBuilding:true}}}
  pedestal(pts.map(p=>{const dx=p.x-cx,dz=p.z-cz,l=Math.hypot(dx,dz)||1,k=Math.min(1.6,Math.max(0,nearest(p).d-4.4));return v(p.x+dx/l*k,0,p.z+dz/l*k)}),floor+.05,low,mat("building plinth","#8f8c84",0,.9),bucket,"OSM building plinth "+e.id);
  buildings.set("way:"+e.id,{kind:volume.kind,source:volume.source});
  if(window.RotaAtlas.classify(e.tags)==="warehouse"&&volume.base<.3){let face=null;for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length],dx=b.x-a.x,dz=b.z-a.z,L=Math.hypot(dx,dz);if(L<6)continue;const mid=a.add(b).scale(.5),distance=nearest(mid).d;if(distance<10)continue;const score=L/(1+distance/40);if(!face||score>face.score)face={mid,yaw:Math.atan2(dz,-dx),w:Math.min(60,L),score}}if(face){face.mid.y=base;warehouseFace(e,face.mid,face.yaw,face.w,12,height,false,bucket)}}
@@ -65,13 +78,34 @@ function mappedTunnel(e,pts,bucket){
  for(const range of ranges){for(const q of R.tunnelSections(range.start,range.end,economy)){const a=edge(q.start,0),b=edge(q.end,0);for(const side of [-1,1]){segment(edge(q.start,side*half),edge(q.end,side*half),.45,clearance,wall,bucket,"OSM tunnel sidewall",clearance/2);segment(edge(q.start,side*(half-.35)),edge(q.end,side*(half-.35)),.55,.14,concrete,bucket,"OSM tunnel walkway",.07)}segment(a,b,2*half+.45,.45,wall,bucket,"OSM tunnel ceiling",clearance+.225);if(q.lamp)for(const side of [-1,1]){const s=(q.start+q.end)/2,p=edge(s,side*half*.55);cube("OSM tunnel luminaire",.55,.10,1.7,p.add(v(0,clearance-.12,0)),lamp,bucket,sample(s).yaw)}}}
  if(window.RotaRealism)for(const range of ranges){try{const env=window.RotaRealism.mappedTunnelEnvelope(B,scene,{start:range.start,end:range.end,halfWidth:half,clearance},(s,x)=>{const q=sample(s);return {p:q.p.add(q.n.scale(x)),yaw:q.yaw}},{low:economy});for(const m of env.meshes)bucket.push(m);bucket.push(env.root)}catch(err){console.warn("Tunnel envelope skipped",err)}}tunnels.set(e.type+":"+e.id,ranges.map(r=>({...r,clearance,halfWidth:half,source:"OSM · seção estimada"})));return true;
 }
+/* Bridge structure from OSM: bridge:structure (cable-stayed, suspension, arch, truss, beam/girder), with the name as a
+ * fallback hint ("estaiada", "pênsil", "arco"). The span is described by at(u) -> {p (deck centre), n (unit right)}. */
+function bridgeStructure(t){const k=String(t["bridge:structure"]||t["bridge:type"]||"").toLowerCase(),n=String(t.name||t["bridge:name"]||"").toLowerCase();
+ if(/cable.?stayed/.test(k)||/estaiad/.test(n))return "cable-stayed";if(/suspension/.test(k)||/p[eê]nsil|suspens/.test(n))return "suspension";if(/arch/.test(k)||/\barco\b/.test(n))return "arch";if(/truss/.test(k)||/treli/.test(n))return "truss";if(/beam|girder|viaduct/.test(k)||t.bridge==="viaduct")return "beam";return k?"beam":null}
+function tube(a,b,d,material,bucket,name){const dir=b.subtract(a),len=dir.length();if(len<.2)return;const m=B.MeshBuilder.CreateCylinder(name,{diameter:d,height:len,tessellation:6},scene);m.position=a.add(b).scale(.5);const dn=dir.normalize(),ax=B.Vector3.Cross(B.Vector3.Up(),dn),an=Math.acos(Math.max(-1,Math.min(1,B.Vector3.Dot(B.Vector3.Up(),dn))));if(ax.length()>1e-5)m.rotationQuaternion=B.Quaternion.RotationAxis(ax.normalize(),an);m.material=material;m.isPickable=false;m.metadata={rotaBuilding:true};add(m,bucket);return m}
+function dressBridge(kind,at,L,width,bucket,id){if(!kind||L<40)return 0;const steel=mat("bridge cable steel","#d9dcdd",.75,.3),pyl=mat("bridge pylon","#c8c7c0",.02,.8),red=mat("bridge arch steel","#b0402e",.45,.45),half=width/2+.6;let n=0;
+ const P=u=>at(Math.max(0,Math.min(1,u)));const up=(q,h)=>q.p.add(v(0,h,0));
+ if(kind==="cable-stayed"){const towers=L<260?[.5]:[.32,.68],H=Math.max(38,Math.min(120,L*(towers.length>1?.16:.24)));
+  for(const tu of towers){const q=P(tu);for(const sd of [-1,1]){const base=q.p.add(q.n.scale(sd*(half+.8))).add(v(0,-6,0)),top=up(q,H).add(q.n.scale(sd*1.2));tube(base,top,1.8,pyl,bucket,"OSM bridge pylon");n++}
+   tube(q.p.add(q.n.scale(-(half+.8))).add(v(0,-1.2,0)),q.p.add(q.n.scale(half+.8)).add(v(0,-1.2,0)),1.2,pyl,bucket,"OSM bridge pylon beam");
+   const reach=(towers.length>1?.18:.48),step=12/L;for(let du=step*2;du<=reach;du+=step)for(const dir of [-1,1])for(const sd of [-1,1]){const d=P(tu+dir*du),k=du/reach,anchor=up(q,H*(.62+.36*k)).add(q.n.scale(sd*1.1));tube(anchor,d.p.add(d.n.scale(sd*half)).add(v(0,.6,0)),.09,steel,bucket,"OSM bridge stay");n++}}}
+ else if(kind==="suspension"){const H=Math.max(30,Math.min(110,L*.12)),t1=.2,t2=.8,sag=H*.85;for(const tu of [t1,t2]){const q=P(tu);for(const sd of [-1,1]){tube(q.p.add(q.n.scale(sd*(half+.6))).add(v(0,-6,0)),up(q,H).add(q.n.scale(sd*(half+.6))),2,pyl,bucket,"OSM bridge tower");n++}tube(up(q,H*.92).add(q.n.scale(-(half+.6))),up(q,H*.92).add(q.n.scale(half+.6)),1.2,pyl,bucket,"OSM bridge tower beam")}
+  const cableY=u=>{if(u<t1)return H*(u/t1)*.9;if(u>t2)return H*((1-u)/(1-t2))*.9;const x=(u-t1)/(t2-t1);return H-sag*4*x*(1-x)+1.5};
+  for(const sd of [-1,1]){let prev=null;for(let u=0;u<=1.0001;u+=6/L){const q=P(u),c=up(q,cableY(u)).add(q.n.scale(sd*(half+.6)));if(prev)tube(prev,c,.45,steel,bucket,"OSM bridge main cable");if(u>t1&&u<t2&&Math.round(u*L/6)%1===0)tube(c,q.p.add(q.n.scale(sd*(half+.6))).add(v(0,.6,0)),.06,steel,bucket,"OSM bridge hanger");prev=c;n++}}}
+ else if(kind==="arch"){const H=Math.max(10,Math.min(60,L*.18));for(const sd of [-1,1]){let prev=null;for(let u=0;u<=1.0001;u+=4/L){const q=P(u),c=up(q,H*4*u*(1-u)).add(q.n.scale(sd*(half+.4)));if(prev)tube(prev,c,1.1,red,bucket,"OSM bridge arch rib");if(u>.08&&u<.92&&Math.round(u*L)%8<4)tube(c,q.p.add(q.n.scale(sd*(half+.4))).add(v(0,.5,0)),.08,steel,bucket,"OSM bridge hanger");prev=c;n++}}
+  for(let u=.25;u<.76;u+=.125){const q=P(u),h=H*4*u*(1-u);tube(up(q,h).add(q.n.scale(-(half+.4))),up(q,h).add(q.n.scale(half+.4)),.5,red,bucket,"OSM bridge arch brace")}}
+ else if(kind==="truss"){const Ht=5.8,step=6;for(const sd of [-1,1]){let prevB=null,prevT=null,k=0;for(let u=0;u<=1.0001;u+=step/L,k++){const q=P(u),b=q.p.add(q.n.scale(sd*(half+.3))).add(v(0,.3,0)),tp=b.add(v(0,Ht,0));tube(b,tp,.35,red,bucket,"OSM bridge truss post");if(prevT){tube(prevT,tp,.45,red,bucket,"OSM bridge truss chord");tube(k%2?prevB:prevT,k%2?tp:b,.3,red,bucket,"OSM bridge truss diagonal")}prevB=b;prevT=tp;n++}}
+  for(let u=0;u<=1.0001;u+=step*2/L){const q=P(u);tube(up(q,Ht+.3).add(q.n.scale(-(half+.3))),up(q,Ht+.3).add(q.n.scale(half+.3)),.3,red,bucket,"OSM bridge truss portal")}}
+ else if(kind==="beam"){for(let u=.08;u<.95;u+=Math.max(.05,35/L)){const q=P(u),g=q.p.y-terrainAt(q.p);if(g<2.5)continue;for(const sd of [-1,1])cube("OSM bridge pier",1.3,g,1.3,q.p.add(q.n.scale(sd*width*.28)).add(v(0,-g/2-.5,0)),pyl,bucket);n++}}
+ return n}
 function mappedBridge(e,pts,bucket){
  const R=window.RotaRoad,t=e.tags||{};if(!t.highway||t.railway||!t.bridge||t.bridge==="no"||["footway","pedestrian","cycleway","path","steps"].includes(t.highway))return false;
  const ranges=R.tunnelRanges(pts,p=>nearest(v(p.x,0,p.z)),s=>sample(s).d);if(!ranges.length)return false;
  const width=Math.max(7.8,Math.min(24,tagNum(t.width,Math.max(2,tagNum(t.lanes,2))*3.6+1))),concrete=mat("mapped bridge deck","#939a98",.02,.86),metal=mat("mapped bridge parapet","#a3a9a7",.4,.55),girder=mat("mapped bridge girder","#7f8582",.05,.84),mats={deck:concrete,parapet:metal,girder};
  for(const r of ranges)for(const q of R.tunnelSections(r.start,r.end,economy)){for(const part of R.bridgeParts(width,q.end-q.start)){const edge=s=>{const t=sample(s);return t.p.add(t.n.scale(part.x))};segment(edge(q.start),edge(q.end),part.w,part.h,mats[part.kind],bucket,"OSM bridge "+part.kind,part.y)}}
+ const kind=bridgeStructure(t);let dressed=0;if(kind)for(const r of ranges){const L=r.end-r.start;dressed+=dressBridge(kind,u=>{const q=sample(r.start+u*L);return {p:q.p.clone(),n:q.n}},L,width,bucket,e.id)}
  // The road elevation is retained. No invented surveyed clearance or foundation level.
- bridges.set(e.type+":"+e.id,ranges.map(r=>({...r,width,source:"OSM · seção estimada"})));return true
+ bridges.set(e.type+":"+e.id,ranges.map(r=>({...r,width,structure:kind||"não informado",source:"OSM · seção estimada"+(kind?" · estrutura "+kind:"")})));return true
 }
 function mappedCrossing(e,pts,bucket){
  const R=window.RotaRoad,t=e.tags||{};if(!t.highway||t.railway||!t.bridge||t.bridge==="no"||["footway","pedestrian","cycleway","path","steps"].includes(t.highway))return false;
@@ -79,6 +113,7 @@ function mappedCrossing(e,pts,bucket){
  const width=Math.max(7.8,Math.min(24,tagNum(t.width,Math.max(2,tagNum(t.lanes,2))*3.6+1))),mats={deck:mat("mapped bridge deck","#939a98",.02,.86),parapet:mat("mapped bridge parapet","#a3a9a7",.4,.55),girder:mat("mapped bridge girder","#7f8582",.05,.84)},pier=mat("crossing pier","#a9ada7",.02,.9),records=[];
  for(const [i,q] of plan.entries()){const a=v(q.a.x,0,q.a.z),b=v(q.b.x,0,q.b.z),mid=a.add(b).scale(.5),n=v((b.z-a.z)/q.length,0,-(b.x-a.x)/q.length);a.y=ground(a)+q.lift;b.y=ground(b)+q.lift;
  for(const p of R.bridgeParts(width,q.length))segment(a.add(n.scale(p.x)),b.add(n.scale(p.x)),p.w,p.h,mats[p.kind],bucket,"OSM transverse "+p.kind,p.y);
+ {const kind=bridgeStructure(t);if(kind&&kind!=="beam")dressBridge(kind,u=>({p:B.Vector3.Lerp(a,b,u),n}),q.length,width,bucket,e.id)}
  const h=q.lift-.46;if(q.support)cube("OSM transverse pier",1.2,h,1.2,v(mid.x,(a.y+b.y)/2-.46-h/2,mid.z),pier,bucket,Math.atan2(b.x-a.x,b.z-a.z));
  const [aLat,aLon]=toGeo(a),[bLat,bLon]=toGeo(b);records.push({id:"cross:"+e.type+":"+e.id+":"+i,a:{lat:aLat,lon:aLon},b:{lat:bLat,lon:bLon},width,length:q.length,lift:q.lift,s:q.s,support:q.support,source:"OSM · passagem esquemática"});
  }
